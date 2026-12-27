@@ -1,0 +1,19 @@
+{
+  "name": "@netspan/tsconfig",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/netspan-ltd/engineering.git",
+    "directory": "packages/tsconfig"
+  },
+  "exports": {
+    ".": "./base.json",
+    "./base.json": "./base.json",
+    "./package.json": "./package.json"
+  },
+  "files": ["base.json"],
+  "publishConfig": { "access": "public" }
+}

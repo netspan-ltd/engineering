@@ -28,6 +28,7 @@ const fixture = (name, withDependency = false) => {
   }
   const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
   manifest.scripts = {};
+  delete manifest.devDependencies;
   if (withDependency) {
     manifest.scripts.postinstall = 'node -e "require(\'node:fs\').writeFileSync(\'ROOT_RAN\', \'yes\')"';
     manifest.dependencies = { 'dep-a': 'file:./dep-a' };
