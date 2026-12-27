@@ -1,0 +1,71 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, it, expect } from 'vitest';
+import { parse } from 'yaml';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const readManifest = (...parts) => JSON.parse(readFileSync(join(root, ...parts, 'package.json'), 'utf8'));
+const rootManifest = readManifest();
+const packages = ['eslint-config', 'prettier-config', 'tsconfig'].map((name) => ({
+  name,
+  manifest: readManifest('packages', name),
+}));
+const expectedDevDependencies = {
+  '@changesets/cli': '3.2.0',
+  eslint: '10.17.0',
+  'eslint-config-prettier': '10.2.0',
+  prettier: '3.10.3',
+  publint: '0.3.25',
+  'spdx-expression-parse': '4.0.0',
+  typescript: '6.0.3',
+  'typescript-eslint': '8.77.0',
+  vitest: '5.1.2',
+  yaml: '2.9.0',
+};
+
+describe('workspace identity', () => {
+  it('preserves package names, repository identity, and publication gates', () => {
+    for (const manifest of [rootManifest, ...packages.map(({ manifest }) => manifest)]) {
+      expect(manifest.repository.url).toBe('git+https://github.com/netspan-ltd/engineering.git');
+      expect(manifest.private).toBe(true);
+    }
+    for (const { name, manifest } of packages) {
+      expect(manifest.name).toBe(`@netspan/${name}`);
+      expect(manifest.repository.directory).toBe(`packages/${name}`);
+      expect(manifest.publishConfig.access).toBe('public');
+      expect(manifest.private).toBe(true);
+      for (const field of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']) {
+        expect(manifest).not.toHaveProperty(field);
+      }
+    }
+  });
+
+  it('preserves the exact root dependency policy', () => {
+    expect(rootManifest).not.toHaveProperty('overrides');
+    expect(rootManifest).not.toHaveProperty('resolutions');
+    expect(rootManifest.pnpm ?? {}).not.toHaveProperty('overrides');
+    expect(rootManifest).not.toHaveProperty('peerDependencyRules');
+    expect(rootManifest.pnpm ?? {}).not.toHaveProperty('peerDependencyRules');
+    expect(rootManifest).not.toHaveProperty('dependencies');
+    expect(rootManifest).not.toHaveProperty('optionalDependencies');
+    expect(rootManifest).not.toHaveProperty('peerDependencies');
+    expect(Object.keys(rootManifest.devDependencies).sort()).toEqual(Object.keys(expectedDevDependencies).sort());
+    for (const [name, version] of Object.entries(expectedDevDependencies)) {
+      expect(rootManifest.devDependencies[name]).toBe(version);
+      expect(rootManifest.devDependencies[name]).not.toMatch(/[\^~]/);
+    }
+  });
+
+  it('preserves workspace configuration and package directories', () => {
+    const workspace = parse(readFileSync(join(root, 'pnpm-workspace.yaml'), 'utf8'));
+    for (const field of ['overrides', 'packageExtensions', 'patchedDependencies', 'peerDependencyRules']) {
+      expect(workspace).not.toHaveProperty(field);
+    }
+    const directories = readdirSync(join(root, 'packages'), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort();
+    expect(directories).toEqual(['eslint-config', 'prettier-config', 'tsconfig']);
+  });
+});
