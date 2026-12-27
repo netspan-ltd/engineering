@@ -6,10 +6,12 @@ const scripts = dirname(fileURLToPath(import.meta.url));
 const operations = {
   provision: ['provision-pnpm.mjs', 'check-toolchain.mjs'],
   verify: ['check-toolchain.mjs', 'check-toolchain-integrity.mjs'],
+  install: ['check-toolchain.mjs', 'install-create.mjs'],
+  'install:frozen': ['check-toolchain.mjs', 'install-frozen.mjs'],
 };
 const args = process.argv.slice(2);
 if (args.length !== 1 || !Object.hasOwn(operations, args[0])) {
-  console.error('Usage: node scripts/toolchain.mjs <provision|verify> (no additional arguments)');
+  console.error('Usage: node scripts/toolchain.mjs <provision|verify|install|install:frozen> (no additional arguments)');
   process.exitCode = 1;
 } else {
   let child;

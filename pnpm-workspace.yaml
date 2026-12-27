@@ -1,11 +1,11 @@
 packages:
   - packages/*
 engineStrict: true
-managePackageManagerVersions: false
 minimumReleaseAge: 1440
 trustPolicy: no-downgrade
 strictPeerDependencies: true
 hoist: false
-# Defense in depth; lifecycle enforcement belongs to the deferred Task 3 install operation.
+# The runner's install/install:frozen operations enforce lifecycle suppression via --ignore-scripts.
+# strictDepBuilds and allowBuilds provide defense in depth.
 strictDepBuilds: true
 allowBuilds: {}
