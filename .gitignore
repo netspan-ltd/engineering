@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build / cache output
+dist/
+build/
+coverage/
+*.tsbuildinfo
+.astro/
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# OS / editor
+.DS_Store
+*.swp
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# GSD planning internals — kept OUT of this public repo (owner decision, E02).
+# Planning lives locally only; do not publish GSD artifacts. GSD commit_docs is
+# set to false so it never force-adds these. Filter at ship time via gsd-pr-branch.
+.planning/
+.continue-here*.md
+# GSD Relay local runtime/ownership state (local-planning mode). Never committed:
+# gitignoring it also stops a stage's `git add -A` from absorbing relay state.
+.gsd/
