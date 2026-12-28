@@ -1,4 +1,6 @@
 import tseslint from 'typescript-eslint';
+
+import { typeImportRules } from './imports.js';
 import base from './index.js';
 
 export default [
@@ -16,6 +18,7 @@ export default [
       '@typescript-eslint': tseslint.plugin,
     },
     rules: {
+      ...typeImportRules,
       '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/no-unsafe-assignment': 'error',
       '@typescript-eslint/no-non-null-assertion': 'error',

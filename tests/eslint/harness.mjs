@@ -5,8 +5,8 @@ import { ESLint } from 'eslint';
 
 export const fixturesDir = fileURLToPath(new URL('./fixtures/', import.meta.url));
 
-export function createESLint(config, { cwd = fixturesDir } = {}) {
-  return new ESLint({ cwd, overrideConfigFile: true, overrideConfig: config });
+export function createESLint(config, { cwd = fixturesDir, fix = false } = {}) {
+  return new ESLint({ cwd, fix, overrideConfigFile: true, overrideConfig: config });
 }
 
 export async function lintSource(eslint, filePath, source) {

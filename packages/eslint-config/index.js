@@ -1,3 +1,7 @@
+import importOrdering from './imports.js';
+
+export { restrictImports } from './architecture.js';
+
 export default [
   {
     name: 'netspan/generated-output',
@@ -23,4 +27,5 @@ export default [
       'no-undef': 'error',
     },
   },
+  ...importOrdering,
 ];

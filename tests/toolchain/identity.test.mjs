@@ -49,6 +49,7 @@ describe('workspace identity', () => {
         expect(manifest.dependencies).toStrictEqual({
           'typescript-eslint': '8.77.0',
           globals: '17.15.1',
+          'eslint-plugin-simple-import-sort': '14.0.0',
         });
         expect(manifest.peerDependencies).toStrictEqual({
           eslint: '^10.17.0',
