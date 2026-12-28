@@ -13,6 +13,13 @@
     ".": "./index.js",
     "./package.json": "./package.json"
   },
-  "files": ["index.js"],
-  "publishConfig": { "access": "public" }
+  "files": [
+    "index.js"
+  ],
+  "peerDependencies": {
+    "prettier": "~3.10.3"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
 }

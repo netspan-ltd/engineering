@@ -1,14 +1,10 @@
 {
+  "extends": "@netspan/tsconfig/node.json",
   "compilerOptions": {
-    "strict": true,
     "noEmit": true,
-    "module": "nodenext",
-    "moduleResolution": "nodenext",
-    "target": "es2023",
-    "lib": ["es2023"],
-    "types": [],
-    "skipLibCheck": true,
-    "verbatimModuleSyntax": true
+    "skipLibCheck": true
   },
-  "files": ["types/placeholder.ts"]
+  "files": ["types/placeholder.ts"],
+  "include": ["types/**/*.ts"],
+  "exclude": ["tests/**/fixtures/**"]
 }

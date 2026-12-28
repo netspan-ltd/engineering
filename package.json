@@ -14,6 +14,11 @@
   },
   "devDependencies": {
     "@changesets/cli": "3.2.0",
+    "@netspan/eslint-config": "workspace:*",
+    "@netspan/prettier-config": "workspace:*",
+    "@netspan/tsconfig": "workspace:*",
+    "@types/node": "26.6.12",
+    "@vitest/coverage-v8": "5.1.2",
     "eslint": "10.17.0",
     "eslint-config-prettier": "10.2.0",
     "prettier": "3.10.3",
@@ -27,10 +32,12 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage tests/contract",
     "test:package": "vitest run tests/packaging",
     "check:security": "node scripts/check-security.mjs",
     "verify:toolchain": "node scripts/toolchain.mjs verify",
-    "verify:foundation": "npm run verify:toolchain && npm run typecheck && npm test && npm run check:security",
+    "verify:foundation": "npm run verify:toolchain && npm run typecheck && npm run lint && npm run format:check && npm test && npm run check:security && npm run test:coverage",
+    "verify:provenance": "node scripts/verify-provenance.mjs",
     "provision": "node scripts/toolchain.mjs provision",
     "install:deps": "node scripts/toolchain.mjs install",
     "install:frozen": "node scripts/toolchain.mjs install:frozen",
@@ -38,8 +45,8 @@
     "bootstrap": "bash scripts/bootstrap-toolchain.sh",
     "verify": "npm run verify:foundation",
     "verify:repro": "node scripts/verify-reproducibility.mjs",
-    "lint": "echo 'NOT RUN (E03)' >&2; exit 1",
-    "format:check": "echo 'NOT RUN (E03)' >&2; exit 1",
-    "test:fixtures": "echo 'NOT RUN (E03)' >&2; exit 1"
+    "lint": "eslint .",
+    "format:check": "prettier --check .",
+    "test:fixtures": "vitest run tests/tsconfig tests/eslint tests/prettier"
   }
 }

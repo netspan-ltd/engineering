@@ -1,0 +1,4 @@
+{
+  "extends": "@netspan/tsconfig/node.json",
+  "include": ["sample.ts", "conflict/**/sample.ts"]
+}

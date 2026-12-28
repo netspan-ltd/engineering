@@ -1,0 +1,214 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { parseAllDocuments } from 'yaml';
+
+import { root } from './consumer-artifacts.mjs';
+
+const sri = /^sha512-[A-Za-z0-9+/]{86}==$/;
+const dependencyFields = ['dependencies', 'optionalDependencies'];
+
+function lockDocuments(bytes, path) {
+  return parseAllDocuments(bytes.toString('utf8')).map((document) => {
+    assert.deepEqual(document.errors, [], `Invalid lockfile at ${path}`);
+    return document.toJS();
+  });
+}
+
+export function approvedConsumerLock() {
+  // pnpm stores its package-manager resolutions in a separate document.
+  const path = join(root, 'pnpm-lock.yaml');
+  const documents = lockDocuments(readFileSync(path), path);
+  const workspace = documents.filter((lock) => lock.importers?.['.']?.devDependencies);
+  assert.equal(workspace.length, 1, 'Expected one tracked workspace dependency lock');
+  return workspace[0];
+}
+
+export function readConsumerLock(path) {
+  const bytes = readFileSync(path);
+  const documents = lockDocuments(bytes, path);
+  assert.equal(documents.length, 1, 'The consumer must have one dependency lock document');
+  return { lock: documents[0], bytes };
+}
+
+export function consumerSeed(approved, ranges, artifacts) {
+  const rootDev = approved.importers['.'].devDependencies;
+  const tools = Object.fromEntries(
+    Object.entries(ranges).map(([name, specifier]) => [
+      name,
+      { specifier, version: rootDev[name].version },
+    ]),
+  );
+
+  const locals = Object.fromEntries(
+    artifacts.map(({ dir, filename, manifest }) => {
+      const { name } = manifest;
+      assert.deepEqual(rootDev[name], { specifier: 'workspace:*', version: `link:${dir}` });
+      const file = `file:../artifacts/${filename}`;
+      const declarations = { ...manifest.dependencies, ...manifest.peerDependencies };
+      const workspace = approved.importers[dir].dependencies ?? {};
+      assert.deepEqual(
+        Object.fromEntries(
+          Object.entries(workspace).map(([dep, { specifier }]) => [dep, specifier]),
+        ),
+        declarations,
+        `${name} tracked importer's declared dependencies and peers`,
+      );
+      const dependencies = Object.fromEntries(
+        Object.entries(workspace).map(([dep, { version }]) => [dep, version]),
+      );
+      return [name, { file, version: manifest.version, dependencies }];
+    }),
+  );
+
+  // Seed only the tool importer entries. pnpm resolves the actual tarballs from their manifests.
+  // No repository workspace links or package-manager dependencies enter the consumer lock.
+  const seed = {
+    lockfileVersion: approved.lockfileVersion,
+    settings: approved.settings,
+    importers: { '.': { devDependencies: tools } },
+    packages: approved.packages,
+    snapshots: approved.snapshots,
+  };
+  return { tools, locals, seed };
+}
+
+const baseId = (snapshotId) => snapshotId.split('(')[0];
+
+function assertRegistryPackage(id, metadata, approved) {
+  assert.ok(Object.hasOwn(approved.packages, id), `Unknown external resolution ${id}`);
+  assert.ok(!id.startsWith('@netspan/'), `Unexpected registry source for local package ${id}`);
+  // The approved lock represents npm registry packages with an implicit tarball URL.
+  // Reject explicit URL, git, directory and alias sources, even if the integrity is copied.
+  assert.deepEqual(
+    Object.keys(metadata.resolution ?? {}),
+    ['integrity'],
+    `Unexpected resolution source for ${id}`,
+  );
+  assert.match(metadata.resolution.integrity, sri, `Missing or invalid integrity for ${id}`);
+  assert.deepEqual(
+    metadata.resolution,
+    approved.packages[id].resolution,
+    `Integrity mismatch for ${id}`,
+  );
+  for (const field of ['os', 'cpu', 'libc']) {
+    assert.deepEqual(
+      metadata[field],
+      approved.packages[id][field],
+      `Unapproved ${field} for ${id}`,
+    );
+  }
+  assert.equal(metadata.name, approved.packages[id].name, `Substituted external name for ${id}`);
+  assert.equal(
+    metadata.version,
+    approved.packages[id].version,
+    `Substituted external version for ${id}`,
+  );
+}
+
+export function assertConsumerClosure(lock, approved, { tools, locals }) {
+  const { lockfileVersion, settings, importers, devDependencies, packages, snapshots, ...extra } =
+    lock;
+  assert.deepEqual(extra, {}, 'Unexpected consumer lock settings or resolution sources');
+  assert.equal(lockfileVersion, approved.lockfileVersion, 'Consumer lockfile version');
+  assert.deepEqual(settings, approved.settings, 'Consumer lock settings');
+  let rootDeps = devDependencies;
+  if (importers) {
+    assert.equal(devDependencies, undefined, 'Duplicate consumer importer');
+    rootDeps = importers['.']?.devDependencies;
+    assert.deepEqual(
+      importers,
+      { '.': { devDependencies: rootDeps } },
+      'Expected only a single consumer importer with dev dependencies',
+    );
+  }
+  assert.ok(rootDeps, 'Missing consumer dependencies');
+
+  const localIds = new Map(
+    Object.entries(locals).map(([name, local]) => [`${name}@${local.file}`, { name, ...local }]),
+  );
+  for (const [id, metadata] of Object.entries(packages)) {
+    const local = localIds.get(id);
+    if (local) {
+      assert.equal(metadata.name ?? local.name, local.name, `Packed package name for ${id}`);
+      assert.equal(
+        metadata.version ?? local.version,
+        local.version,
+        `Packed package version for ${id}`,
+      );
+      const { integrity, tarball, ...extraResolution } = metadata.resolution;
+      assert.deepEqual(extraResolution, {}, `Unexpected local resolution source for ${id}`);
+      assert.equal(tarball, local.file, `Unexpected local tarball for ${id}`);
+      // pnpm uses this integrity for its frozen install. The packed identity comes from the embedded manifest.
+      assert.match(integrity, sri, `Missing or invalid tarball integrity for ${id}`);
+    } else {
+      assertRegistryPackage(id, metadata, approved);
+    }
+  }
+
+  assert.deepEqual(
+    Object.keys(rootDeps).sort(),
+    [...Object.keys(tools), ...Object.keys(locals)].sort(),
+    'Consumer root dependency names',
+  );
+  const pending = [];
+  for (const [name, entry] of Object.entries(rootDeps)) {
+    const { specifier, version } = entry;
+    if (Object.hasOwn(locals, name)) {
+      assert.deepEqual(
+        entry,
+        { specifier: locals[name].file, version },
+        `Unexpected packed dependency source for ${name}`,
+      );
+      assert.equal(baseId(version), specifier, `Substituted packed dependency ${name}`);
+    } else {
+      assert.deepEqual(entry, tools[name], `Substituted consumer tool ${name}`);
+    }
+    pending.push(`${name}@${version}`);
+  }
+
+  const visited = new Set();
+  while (pending.length) {
+    const id = pending.pop();
+    if (visited.has(id)) continue;
+    visited.add(id);
+    const pkgId = baseId(id);
+    assert.ok(Object.hasOwn(packages, pkgId), `Missing package record for ${id}`);
+    assert.ok(Object.hasOwn(snapshots, id), `Missing dependency snapshot for ${id}`);
+    const local = localIds.get(pkgId);
+    const snapshot = snapshots[id];
+    const expected = local ?? approved.snapshots[id];
+    assert.ok(expected, `Unknown external dependency snapshot ${id}`);
+    if (local && snapshot.id !== undefined) {
+      assert.ok([local.file, pkgId].includes(snapshot.id), `Unexpected snapshot source for ${id}`);
+    } else {
+      assert.equal(snapshot.id, expected.id, `Unexpected snapshot source for ${id}`);
+    }
+    assert.equal(
+      snapshot.optional ?? false,
+      expected.optional ?? false,
+      `Unapproved optional flag for ${id}`,
+    );
+    for (const field of dependencyFields) {
+      const edges = snapshot[field] ?? {};
+      assert.deepEqual(edges, expected[field] ?? {}, `Unapproved ${field} for ${id}`);
+      // Keep approved optional edges and OS/CPU/libc metadata in the lock even when
+      // pnpm won't install the corresponding packages on this platform.
+      for (const [name, version] of Object.entries(edges)) {
+        const child = `${name}@${version}`;
+        assert.ok(
+          Object.hasOwn(packages, baseId(child)),
+          `Unexpected dependency source for ${child}`,
+        );
+        pending.push(child);
+      }
+    }
+  }
+  assert.deepEqual(new Set(Object.keys(snapshots)), visited, 'Unreachable dependency snapshots');
+  assert.deepEqual(
+    new Set(Object.keys(packages)),
+    new Set([...visited].map(baseId)),
+    'Unreachable package resolutions',
+  );
+}

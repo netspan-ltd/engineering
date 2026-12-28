@@ -1,7 +1,8 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
 import { expect, it } from 'vitest';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -26,7 +27,9 @@ it('validates the installed Changesets schema and versioning configuration', asy
   expect(config.commit).toBe(false);
   expect(config.privatePackages.tag).toBe(false);
   expect(config.fixed).toHaveLength(1);
-  expect([...config.fixed[0]].sort()).toEqual(packageNames.map((name) => `@netspan/${name}`).sort());
+  expect([...config.fixed[0]].sort()).toEqual(
+    packageNames.map((name) => `@netspan/${name}`).sort(),
+  );
 });
 
 it('keeps every leg of the no-publish combination in place', () => {

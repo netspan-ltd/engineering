@@ -1,2 +1,10 @@
-// Placeholder entry: Prettier config content lands in E03.
-export default {};
+export default {
+  tabWidth: 2,
+  useTabs: false,
+  singleQuote: true,
+  semi: true,
+  printWidth: 100,
+  trailingComma: 'all',
+  arrowParens: 'always',
+  endOfLine: 'lf',
+};

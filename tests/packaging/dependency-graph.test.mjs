@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
-import { join, resolve, dirname } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
-import { describe, it, expect } from 'vitest';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import { describe, expect, it } from 'vitest';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const PKGS = [
@@ -15,7 +16,9 @@ const isDenied = (name) =>
   name.startsWith('@nestjs/') ||
   name === 'rxjs' ||
   name === 'nx' ||
-  name === 'astro' || name.startsWith('astro-') || name.startsWith('@astrojs/');
+  name === 'astro' ||
+  name.startsWith('astro-') ||
+  name.startsWith('@astrojs/');
 const deniedNames = (manifest) =>
   [
     ...Object.keys(manifest.dependencies ?? {}),
@@ -46,7 +49,9 @@ describe('dependency and entry-point isolation', () => {
   }
 
   it('detects denylisted frameworks in the negative fixture across dep fields', () => {
-    const fixtureManifest = readManifest(join(root, 'tests/packaging/fixtures/angular-leak/package.json'));
+    const fixtureManifest = readManifest(
+      join(root, 'tests/packaging/fixtures/angular-leak/package.json'),
+    );
     // same walk as the real packages — proves non-vacuity across dependencies AND optionalDependencies
     expect(deniedNames(fixtureManifest)).toContain('@angular/core'); // dependencies
     expect(deniedNames(fixtureManifest)).toContain('rxjs'); // optionalDependencies

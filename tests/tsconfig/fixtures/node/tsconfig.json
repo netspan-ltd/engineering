@@ -1,0 +1,11 @@
+{
+  "extends": "@netspan/tsconfig/node.json",
+  "compilerOptions": {
+    "typeRoots": ["../../../../node_modules/@types"]
+  },
+  "files": [
+    "valid/node-ok.ts",
+    "invalid/dom-in-node.ts",
+    "../browser/invalid/node-global-in-browser.ts"
+  ]
+}

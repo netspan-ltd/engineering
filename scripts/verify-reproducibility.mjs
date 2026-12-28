@@ -2,10 +2,11 @@
 // pnpm run verify:repro and the weekly scheduled.yml, not pnpm verify or pnpm test.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
 import { resolvePnpmBinaryPath } from './check-toolchain.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -17,24 +18,57 @@ function runProof() {
   mkdirSync(cache, { recursive: true });
   const base = mkdtempSync(join(homedir(), '.cache', 'repro-'));
   const cleanup = () => {
-    try { rmSync(base, { recursive: true, force: true }); } catch { /* best effort */ }
+    try {
+      rmSync(base, { recursive: true, force: true });
+    } catch {
+      /* best effort */
+    }
   };
-  const onSignal = () => { cleanup(); process.exit(1); };
+  const onSignal = () => {
+    cleanup();
+    process.exit(1);
+  };
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, onSignal);
   try {
     const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root });
-    const others = execFileSync('git', ['ls-files', '--others', '--exclude-standard', '-z'], { cwd: root });
-    const snapshotTar = join(base, 'snapshot.tar');
-    execFileSync('tar', ['--sort=name', '--mtime=@0', '--owner=0', '--group=0', '--numeric-owner', '--null', '-T', '-', '-cf', snapshotTar], {
+    const others = execFileSync('git', ['ls-files', '--others', '--exclude-standard', '-z'], {
       cwd: root,
-      input: Buffer.concat([tracked, others]),
     });
+    const snapshotTar = join(base, 'snapshot.tar');
+    execFileSync(
+      'tar',
+      [
+        '--sort=name',
+        '--mtime=@0',
+        '--owner=0',
+        '--group=0',
+        '--numeric-owner',
+        '--null',
+        '-T',
+        '-',
+        '-cf',
+        snapshotTar,
+      ],
+      {
+        cwd: root,
+        input: Buffer.concat([tracked, others]),
+      },
+    );
     const snapshotId = sha256(readFileSync(snapshotTar));
     const rooms = [0, 1].map((index) => join(base, `room${index}`));
 
     for (const [index, room] of rooms.entries()) {
       try {
-        for (const dir of ['src', 'home', 'toolchain', 'xdg-data', 'xdg-cache', 'xdg-config', 'xdg-state', 'tmp']) {
+        for (const dir of [
+          'src',
+          'home',
+          'toolchain',
+          'xdg-data',
+          'xdg-cache',
+          'xdg-config',
+          'xdg-state',
+          'tmp',
+        ]) {
           mkdirSync(join(room, dir), { recursive: true });
         }
         const src = join(room, 'src');
@@ -47,7 +81,22 @@ function runProof() {
         // (pnpm config/auth) or auth token would otherwise leak into the room, so a pre-populated or poisoned
         // host store would feed BOTH rooms and still "reproduce", and writes would escape the room. Carry only
         // network/runtime essentials; redirect every state/config/cache/temp dir into the room.
-        const CARRY = ['PATH', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TERM', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy', 'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE', 'SSL_CERT_DIR'];
+        const CARRY = [
+          'PATH',
+          'LANG',
+          'LC_ALL',
+          'LC_CTYPE',
+          'TERM',
+          'HTTP_PROXY',
+          'HTTPS_PROXY',
+          'NO_PROXY',
+          'http_proxy',
+          'https_proxy',
+          'no_proxy',
+          'NODE_EXTRA_CA_CERTS',
+          'SSL_CERT_FILE',
+          'SSL_CERT_DIR',
+        ];
         const env = { CI: 'true' };
         for (const key of CARRY) {
           if (process.env[key] !== undefined) env[key] = process.env[key];
@@ -66,7 +115,9 @@ function runProof() {
         for (const operation of ['provision', 'install:frozen']) {
           try {
             execFileSync(process.execPath, [join(src, 'scripts', 'toolchain.mjs'), operation], {
-              cwd: src, env, stdio: 'inherit',
+              cwd: src,
+              env,
+              stdio: 'inherit',
             });
           } catch (error) {
             throw new Error(`${operation} failed: ${error.message}`);
@@ -81,7 +132,8 @@ function runProof() {
       try {
         const lock = sha256(readFileSync(join(room, 'src', 'pnpm-lock.yaml')));
         const storeEntries = readdirSync(join(room, 'src', 'node_modules', '.pnpm')).sort();
-        if (storeEntries.length === 0) throw new Error('node_modules/.pnpm is empty (no packages installed)');
+        if (storeEntries.length === 0)
+          throw new Error('node_modules/.pnpm is empty (no packages installed)');
         const store = sha256(storeEntries.join('\n'));
         const binary = readFileSync(resolvePnpmBinaryPath(join(room, 'toolchain')));
         if (binary.length === 0) throw new Error('native pnpm binary is empty');
@@ -100,7 +152,9 @@ function runProof() {
     for (const key of ['lock', 'store', 'bin']) {
       if (first[key] !== second[key]) throw new Error(`${key} digest mismatch`);
     }
-    console.log(`scope=same-toolchain, same-platform (${process.platform}-${process.arch}) reproducibility for the identified snapshot; NOT a cross-platform claim`);
+    console.log(
+      `scope=same-toolchain, same-platform (${process.platform}-${process.arch}) reproducibility for the identified snapshot; NOT a cross-platform claim`,
+    );
   } finally {
     cleanup();
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.removeListener(signal, onSignal);

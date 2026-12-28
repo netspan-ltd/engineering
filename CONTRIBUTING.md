@@ -7,7 +7,7 @@ GSD Relay 1.0.0 uses GSD core VERSION 1.21.0. Its supported commands are `gsd-re
 Record each acceptance result with all nine columns:
 
 | requirement ID | phase/wave | expected | command/scenario | result/exit | SHA+dep tuple | evidence path/digest | reviewer/time | PASS/FAIL/BLOCKED/NOT RUN |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| -------------- | ---------- | -------- | ---------------- | ----------- | ------------- | -------------------- | ------------- | ------------------------- |
 
 A review is void if HEAD moves: the reviewer pins the exact SHA and reruns the commands for the new HEAD. A material change to a reviewed file voids its prior review evidence; capture new evidence and obtain a new independent review. Use NOT RUN until a result is evidenced and independently reviewed.
 
