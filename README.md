@@ -1,12 +1,34 @@
 # Netspan engineering configs
 
-This workspace contains shared ESLint, TypeScript and Prettier configurations. The packages are
-private and unpublished. The example below uses local tarballs.
+This workspace contains shared ESLint, TypeScript and Prettier configurations.
+
+## Registry installation after public release
+
+The packages remain private and unpublished. Registry installation becomes available only after
+the authorised first public release. These are the planned install commands for ESLint alone and
+for all three configurations.
+
+```sh
+npm install -D @netspan/eslint-config
+npm install -D @netspan/eslint-config @netspan/tsconfig @netspan/prettier-config
+pnpm add -D @netspan/eslint-config @netspan/tsconfig @netspan/prettier-config
+```
+
+Consumers must satisfy the applicable peer dependencies of the configurations they use. Engineering
+uses pnpm for development. Consuming projects can choose their own package manager, and npm and pnpm
+consumer compatibility remains subject to E05 verification.
+
+## Pre-release tarball verification
+
+The current [external consumer verification](tests/consumer/outside-workspace.test.mjs) packs the
+actual distributable artifacts, installs them outside the workspace and runs the configuration
+example below before publication.
 
 ## Node consumer example
 
-In an empty consumer directory, create the four files below. Replace the tarball paths in the
-install command with paths to your three packed artifacts. These commands use pnpm.
+The four files below show how a Node consumer configures and uses the packages. To run the example
+with local tarballs today, create the files in an empty consumer directory and substitute the paths
+to your three packed artifacts in the pnpm commands below.
 
 ```sh
 pnpm add -D /path/to/netspan-eslint-config-0.0.0.tgz /path/to/netspan-tsconfig-0.0.0.tgz /path/to/netspan-prettier-config-0.0.0.tgz

@@ -150,39 +150,19 @@ export function collectLicences(run = defaultRun) {
   };
 }
 
-export function main() {
+export function checkLocalSecurity() {
   const patternsPath = process.env.SECRET_PATTERNS || 'scripts/secret-patterns.txt';
   const patterns = loadSecretPatterns(patternsPath);
   if (!patterns.ok) {
     console.error(patterns.reason);
-    process.exitCode = 1;
-    return;
+    return false;
   }
   try {
     const licences = checkLicences(collectLicences());
     if (!licences.ok) {
       for (const failure of licences.failures)
         console.error(`${failure.name}@${failure.version}: ${failure.license} — ${failure.reason}`);
-      process.exitCode = 1;
-      return;
-    }
-    const audit = spawnSync(getVerifiedPnpm(), ['audit', '--audit-level=high', '--json'], {
-      encoding: 'utf8',
-    });
-    let result = { reachable: false };
-    try {
-      if (!audit.error && audit.status !== null) {
-        const vulnerabilities = JSON.parse(audit.stdout).metadata?.vulnerabilities;
-        if (vulnerabilities) result = { reachable: true, vulnerabilities };
-      }
-    } catch {
-      /* unavailable */
-    }
-    const classification = classifyAudit(result);
-    if (!classification.ok) {
-      console.error(classification.reason);
-      process.exitCode = 1;
-      return;
+      return false;
     }
     const paths = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' })
       .split('\0')
@@ -196,14 +176,78 @@ export function main() {
       )
       .map((path) => ({ path, content: readFileSync(path, 'utf8') }));
     const hits = scanSecrets({ patterns: patterns.patterns, files });
-    if (hits.length) {
-      for (const hit of hits) console.error(`${hit.file}:${hit.line} rule=${hit.rule}`);
-      process.exitCode = 1;
-    }
+    for (const hit of hits) console.error(`${hit.file}:${hit.line} rule=${hit.rule}`);
+    return hits.length === 0;
   } catch (error) {
     console.error(`security gate unavailable: ${error.message}`);
-    process.exitCode = 1;
+    return false;
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
+export function checkRegistryAudit(
+  run = (args) => spawnSync(getVerifiedPnpm(), args, { encoding: 'utf8' }),
+) {
+  const processFailure = { ok: false, reason: 'audit unavailable: unexpected process failure' };
+  const invalidOutput = { ok: false, reason: 'audit unavailable: invalid or incomplete output' };
+  let audit;
+  try {
+    audit = run(['audit', '--audit-level=high', '--json']);
+  } catch {
+    return processFailure;
+  }
+  if (!audit || audit.error || audit.signal || ![0, 1].includes(audit.status))
+    return processFailure;
+
+  let report;
+  try {
+    report = JSON.parse(audit.stdout);
+  } catch {
+    // pnpm can report a registry error as text instead of an audit report.
+  }
+  const vulnerabilities = report?.metadata?.vulnerabilities;
+  if (
+    !report?.error &&
+    [vulnerabilities?.high, vulnerabilities?.critical].every(
+      (count) => Number.isInteger(count) && count >= 0,
+    )
+  ) {
+    const classification = classifyAudit({ reachable: true, vulnerabilities });
+    return classification.ok && audit.status !== 0 ? processFailure : classification;
+  }
+
+  const diagnostic = `${audit.stdout ?? ''}\n${audit.stderr ?? ''}`;
+  if (/returned (?:invalid JSON|an unexpected body)\b/.test(diagnostic)) return invalidOutput;
+  if (
+    /\bERR_PNPM_AUDIT_(?:BAD_RESPONSE|ENDPOINT_NOT_EXISTS)\b/.test(diagnostic) ||
+    diagnostic.includes('Failed to request the audit endpoint')
+  )
+    return { ok: false, reason: 'audit unavailable: registry unreachable' };
+  if (audit.status !== 0 && (report?.error || /\bERR_PNPM_/.test(diagnostic)))
+    return processFailure;
+  return invalidOutput;
+}
+
+function reportRegistryAudit() {
+  const result = checkRegistryAudit();
+  if (result.ok) console.log('audit: no high/critical advisories');
+  else console.error(result.reason);
+  return result.ok;
+}
+
+export function main() {
+  const localPassed = checkLocalSecurity();
+  const auditPassed = reportRegistryAudit();
+  if (!localPassed || !auditPassed) process.exitCode = 1;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [, , operation = 'full', ...extra] = process.argv;
+  if (extra.length || !['full', 'local', 'audit'].includes(operation)) {
+    console.error('Usage: node scripts/check-security.mjs [full|local|audit]');
+    process.exitCode = 1;
+  } else if (operation === 'full') {
+    main();
+  } else if (!(operation === 'local' ? checkLocalSecurity() : reportRegistryAudit())) {
+    process.exitCode = 1;
+  }
+}

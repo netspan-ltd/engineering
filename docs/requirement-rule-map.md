@@ -31,11 +31,12 @@ comparison and classification logic that controls the snapshot gate. Declarative
 JSON (including snapshots), and fixtures supply inputs checked by the snapshots and the
 requirement tests above.
 
-The coverage command runs the contract tests and instruments only the snapshot gate's pure
-extraction, comparison and classification logic. The three consumer modules below support real
-`pnpm pack` and install operations and child-process provenance verification, which fall outside
-that scope. The full `verify:foundation` suite exercises their behaviour through outside-workspace
-install and provenance fixtures.
+The coverage command runs the contract tests and instruments the snapshot gate's extraction,
+comparison and classification logic. Effective-configuration extraction reads configuration
+from disk. The three consumer modules below support real `pnpm pack` and install operations and
+child-process provenance verification, which fall outside that scope. The full
+`verify:foundation` suite exercises their behaviour through outside-workspace install and
+provenance fixtures.
 
 - [consumer-lock.mjs](../scripts/lib/consumer-lock.mjs) is exercised against the actual lock from
   the isolated pnpm consumer and through fault-injected locks that isolate the closure predicates.

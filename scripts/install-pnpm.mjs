@@ -23,6 +23,7 @@ export function installPnpm({
     const config = join(temp, 'noauth.npmrc');
     writeFileSync(config, 'registry=https://registry.npmjs.org/\n', { mode: 0o600 });
     env.NPM_CONFIG_USERCONFIG = config;
+    env.pnpm_config_globalconfig = '/dev/null';
     env.pnpm_config_manage_package_manager_versions = 'false';
     env.pnpm_config_pm_on_fail = 'error';
     const args = [

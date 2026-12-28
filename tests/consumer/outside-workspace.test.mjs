@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { parse, stringify } from 'yaml';
 
+import { checkLicences, collectLicences } from '../../scripts/check-security.mjs';
 import {
   assertPackedManifest,
   controlledPnpm,
@@ -41,7 +42,12 @@ function resolveLock(pnpm, cwd, lockPath, seed) {
   try {
     pnpm([...args, '--offline'], cwd);
   } catch (error) {
-    if (!/ERR_PNPM_NO_OFFLINE_META\b/.test(`${error.stdout}\n${error.stderr}`)) throw error;
+    // npm --offline sets the fetch policy for verify:local. A cache miss fails that run.
+    if (
+      process.env.npm_config_offline === 'true' ||
+      !/ERR_PNPM_NO_OFFLINE_META\b/.test(`${error.stdout}\n${error.stderr}`)
+    )
+      throw error;
     // A frozen workspace install can populate the store without caching registry metadata.
     // The lockfile-only retry still uses the seed and the isolated npm registry configuration.
     writeFileSync(lockPath, stringify(seed));
@@ -460,13 +466,16 @@ it(
       const { lock, bytes } = resolveLock(pnpm, cwd, lockPath, expected.seed);
       assertConsumerClosure(lock, approved, expected);
       checkNegativeControls(lock, approved, expected, artifacts[0]);
-      execFileSync(process.execPath, [join(root, 'scripts/check-security.mjs')], {
+      execFileSync(process.execPath, [join(root, 'scripts/check-security.mjs'), 'local'], {
         cwd: root,
         env: { ...env, SECRET_PATTERNS: join(root, 'scripts/secret-patterns.txt') },
       });
       expect(readFileSync(lockPath)).toEqual(bytes);
       pnpm([...install, '--frozen-lockfile', '--offline'], cwd);
       expect(readFileSync(lockPath)).toEqual(bytes);
+      const licences = collectLicences((args) => JSON.parse(pnpm(args, cwd)));
+      expect(licences.full.some(({ name }) => name === 'prettier')).toBe(true);
+      expect(checkLicences(licences)).toEqual({ ok: true, failures: [] });
       runExample(cwd, env);
     });
   },

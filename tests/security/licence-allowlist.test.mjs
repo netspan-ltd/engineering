@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BASE_ALLOWLIST,
   checkLicences,
+  checkRegistryAudit,
   classifyAudit,
   collectLicences,
   isLicenceAllowed,
@@ -63,7 +64,7 @@ describe('licence and public security gate', () => {
     });
   });
   it('fails closed in the CLI when secret patterns are missing', () => {
-    const r = spawnSync(process.execPath, ['scripts/check-security.mjs'], {
+    const r = spawnSync(process.execPath, ['scripts/check-security.mjs', 'local'], {
       encoding: 'utf8',
       env: { ...process.env, SECRET_PATTERNS: '/nonexistent' },
     });
@@ -104,5 +105,67 @@ describe('licence and public security gate', () => {
     expect(full.some((r) => r.name === 'spdx-exceptions')).toBe(true);
     expect(full.some((r) => r.name === 'lightningcss')).toBe(true);
     expect(checkLicences({ full, prod }).ok).toBe(true);
+  });
+});
+
+const auditReport = (high, critical) =>
+  JSON.stringify({ metadata: { vulnerabilities: { high, critical } } });
+
+describe('registry advisory audit operation', () => {
+  it.each([
+    ['a clean report', { status: 0, stdout: auditReport(0, 0) }, { ok: true }],
+    [
+      'a high advisory',
+      { status: 1, stdout: auditReport(1, 0) },
+      { ok: false, reason: 'advisory: high/critical advisory found' },
+    ],
+    [
+      'a critical advisory',
+      { status: 1, stdout: auditReport(0, 1) },
+      { ok: false, reason: 'advisory: high/critical advisory found' },
+    ],
+    [
+      'an unreachable registry',
+      { status: 1, stderr: 'ERR_PNPM_AUDIT_BAD_RESPONSE Failed to request the audit endpoint' },
+      { ok: false, reason: 'audit unavailable: registry unreachable' },
+    ],
+    [
+      'invalid response JSON from the registry',
+      { status: 1, stderr: 'ERR_PNPM_AUDIT_BAD_RESPONSE The audit endpoint returned invalid JSON' },
+      { ok: false, reason: 'audit unavailable: invalid or incomplete output' },
+    ],
+    [
+      'invalid CLI output',
+      { status: 0, stdout: '{' },
+      { ok: false, reason: 'audit unavailable: invalid or incomplete output' },
+    ],
+    [
+      'an incomplete report',
+      { status: 0, stdout: auditReport(0) },
+      { ok: false, reason: 'audit unavailable: invalid or incomplete output' },
+    ],
+    [
+      'a launch failure',
+      { status: null, error: new Error('spawn failed') },
+      { ok: false, reason: 'audit unavailable: unexpected process failure' },
+    ],
+    [
+      'a signal after a clean report',
+      { status: null, signal: 'SIGTERM', stdout: auditReport(0, 0) },
+      { ok: false, reason: 'audit unavailable: unexpected process failure' },
+    ],
+    [
+      'a non-zero status with a clean report',
+      { status: 1, stdout: auditReport(0, 0) },
+      { ok: false, reason: 'audit unavailable: unexpected process failure' },
+    ],
+  ])('classifies %s without contacting the registry', (_scenario, audit, expected) => {
+    const calls = [];
+    const result = checkRegistryAudit((args) => {
+      calls.push(args);
+      return audit;
+    });
+    expect(calls).toEqual([['audit', '--audit-level=high', '--json']]);
+    expect(result).toEqual(expected);
   });
 });
