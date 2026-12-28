@@ -1,0 +1,3 @@
+[1, 2].forEach(async (value) => {
+  await Promise.resolve(value);
+});

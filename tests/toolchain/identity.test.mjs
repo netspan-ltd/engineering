@@ -44,6 +44,21 @@ describe('workspace identity', () => {
       expect(manifest.repository.directory).toBe(`packages/${name}`);
       expect(manifest.publishConfig.access).toBe('public');
       expect(manifest.private).toBe(true);
+      if (name === 'eslint-config') {
+        // This change to an accepted E02 identity invariant requires independent /cr review.
+        expect(manifest.dependencies).toStrictEqual({
+          'typescript-eslint': '8.77.0',
+          globals: '17.15.1',
+        });
+        expect(manifest.peerDependencies).toStrictEqual({
+          eslint: '^10.17.0',
+          typescript: '>=5.9.3 <6.1.0',
+        });
+        expect(manifest).not.toHaveProperty('devDependencies');
+        expect(manifest).not.toHaveProperty('optionalDependencies');
+        expect(manifest).not.toHaveProperty('peerDependenciesMeta');
+        continue;
+      }
       for (const field of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']) {
         expect(manifest).not.toHaveProperty(field);
       }

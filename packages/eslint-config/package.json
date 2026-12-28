@@ -11,8 +11,20 @@
   },
   "exports": {
     ".": "./index.js",
+    "./typescript": "./typescript.js",
+    "./node": "./node.js",
+    "./browser": "./browser.js",
+    "./testing": "./testing.js",
     "./package.json": "./package.json"
   },
-  "files": ["index.js"],
+  "files": ["index.js", "typescript.js", "node.js", "browser.js", "testing.js", "globals.js"],
+  "dependencies": {
+    "typescript-eslint": "8.77.0",
+    "globals": "17.15.1"
+  },
+  "peerDependencies": {
+    "eslint": "^10.17.0",
+    "typescript": ">=5.9.3 <6.1.0"
+  },
   "publishConfig": { "access": "public" }
 }
