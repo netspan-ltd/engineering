@@ -1,0 +1,61 @@
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { BASE_ALLOWLIST, checkLicences, classifyAudit, collectLicences, isLicenceAllowed, loadSecretPatterns, scanSecrets } from '../../scripts/check-security.mjs';
+
+describe('licence and public security gate', () => {
+  it('evaluates SPDX expressions and requires review of unknown licences', () => {
+    expect(isLicenceAllowed('GPL-3.0', BASE_ALLOWLIST).ok).toBe(false);
+    expect(isLicenceAllowed('(MIT OR GPL-3.0)', BASE_ALLOWLIST).ok).toBe(true);
+    expect(isLicenceAllowed('MIT AND GPL-3.0', BASE_ALLOWLIST).ok).toBe(false);
+    for (const expr of ['UNKNOWN', '']) expect(isLicenceAllowed(expr, BASE_ALLOWLIST)).toEqual({ ok: false, reason: 'review-required' });
+  });
+  it('limits exceptions to named development dependencies', () => {
+    expect(checkLicences({ prod: [{ name: 'x', version: '1', license: 'MPL-2.0' }], full: [] }).ok).toBe(false);
+    const full = [
+      { name: 'lightningcss', version: '1.33.0', license: 'MPL-2.0' },
+      { name: 'spdx-license-ids', version: '3.0.24', license: 'CC0-1.0' },
+      { name: 'spdx-exceptions', version: '2.5.0', license: 'CC-BY-3.0' },
+    ];
+    expect(checkLicences({ prod: [], full }).ok).toBe(true);
+    expect(checkLicences({ prod: [full[0]], full: [] }).failures.some((f) => f.reason === 'dev-only exception in production closure: failing closed')).toBe(true);
+    expect(checkLicences({ prod: [], full: [{ name: 'some-other-pkg', version: '1', license: 'CC0-1.0' }] }).failures[0].reason).toBe('unapproved package for restricted licence');
+  });
+  it('fails closed on unavailable audit or patterns', () => {
+    expect(classifyAudit({ reachable: false })).toEqual({ ok: false, reason: 'audit unavailable: not a pass' });
+    expect(classifyAudit({ reachable: true, vulnerabilities: { high: 0, critical: 0 } }).ok).toBe(true);
+    expect(classifyAudit({ reachable: true, vulnerabilities: { high: 1, critical: 0 } }).ok).toBe(false);
+    expect(loadSecretPatterns('/nonexistent/secret-patterns.txt')).toEqual({ ok: false, reason: 'secret-patterns missing/empty: failing closed' });
+  });
+  it('fails closed in the CLI when secret patterns are missing', () => {
+    const r = spawnSync(process.execPath, ['scripts/check-security.mjs'], { encoding: 'utf8', env: { ...process.env, SECRET_PATTERNS: '/nonexistent' } });
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toContain('secret-patterns missing/empty: failing closed');
+  });
+  it('collects licences recursively for the full and production trees', () => {
+    const calls = [];
+    const result = collectLicences((args) => {
+      calls.push(args);
+      return { MIT: [{ name: 'workspace-dependency', versions: ['1', '2'] }] };
+    });
+    expect(calls).toEqual([['-r', 'licenses', 'list', '--json'], ['-r', 'licenses', 'list', '--prod', '--json']]);
+    expect(result.full).toEqual([{ name: 'workspace-dependency', version: '1', license: 'MIT' }, { name: 'workspace-dependency', version: '2', license: 'MIT' }]);
+    expect(result.prod).toEqual(result.full);
+  });
+  it('finds synthetic secrets without returning their values', () => {
+    const patterns = loadSecretPatterns('scripts/secret-patterns.txt');
+    expect(patterns.ok).toBe(true);
+    const path = 'tests/security/fixtures/generic-secret.sample';
+    const hits = scanSecrets({ patterns: patterns.patterns, files: [{ path, content: readFileSync(path, 'utf8') }] });
+    expect(hits.some((hit) => hit.file === path)).toBe(true);
+    expect(JSON.stringify(hits)).not.toContain('npm_AAAA');
+    expect(JSON.stringify(hits)).not.toContain('/home/example');
+  });
+  it('accepts the installed dependency tree', () => {
+    const { full, prod } = collectLicences();
+    expect(full.length).toBeGreaterThan(0);
+    expect(full.some((r) => r.name === 'spdx-exceptions')).toBe(true);
+    expect(full.some((r) => r.name === 'lightningcss')).toBe(true);
+    expect(checkLicences({ full, prod }).ok).toBe(true);
+  });
+});
