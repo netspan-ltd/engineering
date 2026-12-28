@@ -1,0 +1,18 @@
+{
+  "name": "@netspan/eslint-config",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/netspan-ltd/engineering.git",
+    "directory": "packages/eslint-config"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json"
+  },
+  "files": ["index.js"],
+  "publishConfig": { "access": "public" }
+}

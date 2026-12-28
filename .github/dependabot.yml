@@ -1,0 +1,47 @@
+# GitHub validates the full Dependabot schema after push.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+      semver-minor-days: 7
+      semver-patch-days: 3
+    # TypeScript ceiling (owner-authorised deviation, 2026-12-28): NO `ignore` version-range rule is
+    # used. A Dependabot `ignore` with a `versions` range also suppresses SECURITY updates for that
+    # range. The approved TypeScript pin ceiling (< 6.1.0, the typescript-eslint type-aware limit) is
+    # enforced instead by an ACCEPTANCE test (tests/workflows/dependabot-shape.test.mjs), not by
+    # suppressing Dependabot. Dependabot may still PROPOSE a TypeScript update (including a >= 6.1.0
+    # security bump) for human review; the acceptance test then fails in `verify:foundation` until the
+    # owner widens the approved range, so an unapproved upgrade is caught by the gate rather than
+    # silently merged (enforcement on GitHub additionally requires the owner to make that check
+    # required at merge; hosted CI is NOT RUN this phase). Change of mechanism, NOT a dependency
+    # upgrade (typescript stays pinned at 6.0.3).
+    # Grouping: with no ignore, a TypeScript >= 6.1.0 version-update proposal lands in the `typescript`
+    # group alongside typescript-eslint; the acceptance test turns that grouped PR red until a human
+    # acts. The update is still PROPOSED and visible (not suppressed) — a red PR forces the human
+    # security decision this deviation intends.
+    # Prereleases: GitHub has no dependabot.yml key that excludes only prerelease versions
+    # (alpha/beta/rc/next/canary) while still allowing stable updates. Dependabot already omits
+    # prereleases by default when the current version is stable, which holds for every dependency
+    # here, so no ignore entry is added. This is Dependabot default behaviour, not a
+    # GitHub-enforced guarantee; the enforceable guarantee that no prerelease dependency enters
+    # accepted history is asserted by tests/workflows/dependabot-shape.test.mjs.
+    groups:
+      formatting:
+        patterns: ['prettier', 'prettier-*', '@prettier/*']
+      typescript:
+        patterns: ['typescript', 'typescript-*', '@typescript-eslint/*']
+      eslint:
+        patterns: ['eslint', 'eslint-*', '@eslint/*']
+      tooling:
+        patterns: ['*']
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7

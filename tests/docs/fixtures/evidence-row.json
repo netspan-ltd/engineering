@@ -1,0 +1,12 @@
+{
+  "requirement": "ENG-02",
+  "implementer": "codex/gpt",
+  "reviewer": "claude/opus",
+  "provider": "anthropic",
+  "model": "claude-sonnet",
+  "session": "session-synthetic-0001",
+  "commitSha": "0123456789abcdef0123456789abcdef01234567",
+  "command": "pnpm run verify:foundation",
+  "result": "exit 0; 21 passed",
+  "status": "PASS"
+}

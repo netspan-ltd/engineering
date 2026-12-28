@@ -1,0 +1,116 @@
+name: bad-toplevel-write
+on: push
+permissions: { contents: write }
+jobs: { test: { runs-on: ubuntu-26.04, steps: [] } }
+---
+name: bad-id-token-write
+on: push
+permissions: { id-token: write }
+jobs: { test: { runs-on: ubuntu-26.04, steps: [] } }
+---
+name: bad-job-write
+on: push
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-26.04
+    permissions: { packages: write }
+    steps: []
+---
+name: bad-pull-request-target
+on: { pull_request_target: {} }
+permissions: { contents: read }
+jobs: { test: { runs-on: ubuntu-26.04, steps: [] } }
+---
+name: bad-workflow-run
+on: { workflow_run: { workflows: [CI], types: [completed] } }
+permissions: { contents: read }
+jobs: { test: { runs-on: ubuntu-26.04, steps: [] } }
+---
+name: bad-secrets-ref
+on: push
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-26.04
+    steps:
+      - run: echo ${{ secrets.NPM_TOKEN }}
+---
+name: bad-secrets-inherit
+on: push
+permissions: { contents: read }
+jobs:
+  test:
+    uses: netspan-ltd/x/.github/workflows/y.yml@0123456789abcdef0123456789abcdef01234567
+    secrets: inherit
+---
+name: bad-untrusted-owner
+on: push
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: evilcorp/thing@0123456789abcdef0123456789abcdef01234567
+---
+name: bad-unpinned-uses
+on: push
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v4
+---
+name: bad-publish-step
+on: push
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-26.04
+    steps:
+      - run: npm publish
+---
+name: bad-untrusted-context
+on: push
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-26.04
+    steps:
+      - run: echo "${{ github.event.pull_request.title }}"
+      - run: echo "${{ github.head_ref }}"
+---
+name: bad-self-hosted
+on: push
+permissions: { contents: read }
+jobs: { test: { runs-on: self-hosted, steps: [] } }
+---
+name: bad-missing-permissions
+on: push
+jobs: { test: { runs-on: ubuntu-26.04, steps: [] } }
+---
+name: bad-write-all
+on: push
+permissions: write-all
+jobs: { test: { runs-on: ubuntu-26.04, steps: [] } }
+---
+name: bad-publish-pnpm-recursive
+on: { push: {} }
+permissions: { contents: read }
+jobs:
+  publish:
+    runs-on: ubuntu-26.04
+    permissions: { contents: read }
+    steps:
+      - run: pnpm -r publish --no-git-checks
+---
+name: bad-secrets-bracket
+on: { push: {} }
+permissions: { contents: read }
+jobs:
+  leak:
+    runs-on: ubuntu-26.04
+    permissions: { contents: read }
+    steps:
+      - run: echo "${{ secrets['NPM_TOKEN'] }}"
