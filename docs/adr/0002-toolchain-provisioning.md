@@ -1,7 +1,7 @@
 # ADR-0002: Toolchain provisioning and integrity verification
 
-- Status: Accepted; Task 1 formally rescoped to a named-operation runner
-- Date: 2026-12-27
+- Status: Accepted; Task 1 rescoped to a named-operation runner; Tasks 3A/3B/4 accepted
+- Date: 2026-12-28
 - Requirements: ENG-03, ENG-17
 - Deciders: project owner, planning and review, implementation
 
@@ -83,19 +83,41 @@ demonstrate these boundaries, but the `packageManager` pin causes pnpm's own
 A real lockfile created by `install` will legitimately record the pinned `@pnpm/exe.*`
 `packageManagerDependencies` entries.
 
+## Development pins versus published consumer ranges, and reproducibility scope (B05)
+
+The pins above — `engines.node` 26.15.1 (exact), the `packageManager` pnpm 12.31.0 identity, and the
+`toolchain.lock.json` digests — are the exact DEVELOPMENT toolchain, not a consumer compatibility claim.
+Because `engines.node` is pinned exactly and `engineStrict` is on, the workspace's own install and tests run
+only on Node 26.15.1; cross-version behaviour for consumers is proven later (E05) by testing packed tarballs
+inside outside-consumer projects on each supported runtime, not by relaxing this pin. The published packages'
+supported CONSUMER ranges — Node 26 primary, 24 supported, 22 transitional — are to be recorded separately
+in `docs/COMPATIBILITY.md` (to be authored in 01-04, not yet present); no consumer-facing guidance may
+hardcode the exact 26.15.1 development value or any local nvm/workstation path.
+
+The clean-room reproducibility proof is assigned to companion plan 01-08 (`scripts/verify-reproducibility.mjs`,
+run by `pnpm run verify:repro`); that script is not yet authored. It is to be kept off the fast CI job and
+referenced from the weekly scheduled workflow (01-05, also not yet built). Its guarantee is deliberately
+SCOPED and labelled: when run, it will show only that, for THIS toolchain and THESE committed
+inputs on linux-x64, two genuinely independent cold clean rooms — each a fresh store and cache, never a
+shared warm cache or a single common binary path — reproduce the same `pnpm-lock.yaml` digest, the same
+sorted `node_modules/.pnpm` layout, and the same native pnpm binary SHA-256. It is NOT a cross-platform or
+cross-version reproducibility claim; other platforms and the consumer runtime matrix are out of its scope.
+
 ## Deferred operations and acceptance
 
-The real dependency install and its version, integrity, licence, peer and typecheck verification are
-**NOT RUN** and remain Task 3B, subject to the Task 2 owner package-legitimacy checkpoint.
-`strictDepBuilds: true` and `allowBuilds: {}` remain defense in depth. The `verify:repro`,
-`test:package`, `check:security`, `typecheck`, `test` and `lint` npm scripts remain deferred; the
-`verify:foundation` chain's typecheck, test and security steps remain deferred until tools are installed.
+Task 1 (the provision/verify runner), Task 3A (the controlled `install`/`install:frozen` boundary), Task 3B
+(the real pinned dependency install with its exact-version, registry/lockfile-integrity, licence, advisory,
+peer and typecheck verification and the committed frozen lockfile) and Task 4 (the offline direct-native
+mismatch-rejection, toolchain-integrity and identity test suite) are ACCEPTED on the feature branch after
+independent review; `npm run typecheck` and `npm test` run green. `strictDepBuilds: true` and `allowBuilds:
+{}` remain defense in depth.
 
-ENG-03 Task 1 host acceptance covers provision and verify, digest-before-execution, exact identity,
-version and platform rejection, isolated verification, the closed interface, cancellation, exit status
-and the legitimate workflow. Cycle-5 CLI findings are eliminated by design, not recorded as passed
-tests of removed paths. The install-policy suite is exercised on host as part of Task 3A, with its
-independent cold review as the 3A acceptance gate. The real clean frozen install of the pinned dependency set
-(with its version, integrity, licence, peer and typecheck verification) and the 01-08 reproducibility proof
-are **NOT RUN** here and remain assigned to Tasks 3B/4 and 01-08 respectively. The Task 2
-package-legitimacy checkpoint remains in place.
+A publish-capable workflow — `release.yml` — is DEFERRED to E05/E06: no publish-capable or OIDC
+trusted-publishing workflow exists this phase, and `publishConfig.access: public` on the three `private:
+true` packages stays inert until then. The `check:security` and `verify:foundation` security step (01-01),
+`lint` and `format:check` (E03 rule content), the E05 cross-platform/compatibility proof, E06 publication,
+and the 01-08 clean-room reproducibility proof (`verify:repro`) remain **NOT RUN** and assigned to their own
+plans. The Task 1 host acceptance still covers provision and verify, digest-before-execution, exact identity,
+version and platform rejection, isolated verification, the closed interface, cancellation, exit status and
+the legitimate workflow; the cycle-5 CLI findings are eliminated by design, not recorded as passed tests of
+removed paths.
