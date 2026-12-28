@@ -246,7 +246,11 @@ importers:
         specifier: 8.77.0
         version: 8.77.0(eslint@10.17.0)(typescript@6.0.3)
 
-  packages/prettier-config: {}
+  packages/prettier-config:
+    dependencies:
+      prettier:
+        specifier: ~3.10.3
+        version: 3.10.3
 
   packages/tsconfig: {}
 

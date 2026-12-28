@@ -60,6 +60,15 @@ describe('workspace identity', () => {
         expect(manifest).not.toHaveProperty('peerDependenciesMeta');
         continue;
       }
+      if (name === 'prettier-config') {
+        // This change to an accepted E02 identity invariant requires independent /cr review.
+        expect(manifest.peerDependencies).toStrictEqual({ prettier: '~3.10.3' });
+        expect(manifest).not.toHaveProperty('dependencies');
+        expect(manifest).not.toHaveProperty('devDependencies');
+        expect(manifest).not.toHaveProperty('optionalDependencies');
+        expect(manifest).not.toHaveProperty('peerDependenciesMeta');
+        continue;
+      }
       for (const field of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']) {
         expect(manifest).not.toHaveProperty(field);
       }
