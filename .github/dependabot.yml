@@ -1,0 +1,36 @@
+# GitHub validates the full Dependabot schema after push.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+      semver-minor-days: 7
+      semver-patch-days: 3
+    ignore:
+      - dependency-name: typescript
+        versions: ['>=6.1.0']
+    # Prereleases: GitHub has no dependabot.yml key that excludes only prerelease versions
+    # (alpha/beta/rc/next/canary) while still allowing stable updates. Dependabot already omits
+    # prereleases by default when the current version is stable, which holds for every dependency
+    # here, so no ignore entry is added. This is Dependabot default behaviour, not a
+    # GitHub-enforced guarantee; the enforceable guarantee that no prerelease dependency enters
+    # accepted history is asserted by tests/workflows/dependabot-shape.test.mjs.
+    groups:
+      formatting:
+        patterns: ['prettier', 'prettier-*', '@prettier/*']
+      typescript:
+        patterns: ['typescript', 'typescript-*', '@typescript-eslint/*']
+      eslint:
+        patterns: ['eslint', 'eslint-*', '@eslint/*']
+      tooling:
+        patterns: ['*']
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7

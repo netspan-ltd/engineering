@@ -1,0 +1,26 @@
+name: Scheduled audit
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (re-confirm SHA before first push)
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0 (re-confirm SHA before first push)
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: bash scripts/bootstrap-toolchain.sh
+      - name: Put the hash-verified pnpm on PATH
+        run: dirname "$(node scripts/check-toolchain.mjs --print-binary)" >> "$GITHUB_PATH"
+      - run: node scripts/toolchain.mjs install:frozen
+      - run: pnpm audit --audit-level=high
+      - run: pnpm run verify:repro # Clean-room proof is authored in plan 01-08.
