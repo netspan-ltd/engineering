@@ -11,8 +11,13 @@ const packages = ['eslint-config', 'prettier-config', 'tsconfig'].map((name) => 
   name,
   manifest: readManifest('packages', name),
 }));
+// This edit tightens an accepted E02 identity invariant and requires independent /cr review.
 const expectedDevDependencies = {
   '@changesets/cli': '3.2.0',
+  '@netspan/eslint-config': 'workspace:*',
+  '@netspan/prettier-config': 'workspace:*',
+  '@netspan/tsconfig': 'workspace:*',
+  '@types/node': '26.6.12',
   eslint: '10.17.0',
   'eslint-config-prettier': '10.2.0',
   prettier: '3.10.3',
@@ -23,6 +28,10 @@ const expectedDevDependencies = {
   vitest: '5.1.2',
   yaml: '2.9.0',
 };
+
+function expectExactDevDependencyKeys(devDependencies) {
+  expect(Object.keys(devDependencies).sort()).toEqual(Object.keys(expectedDevDependencies).sort());
+}
 
 describe('workspace identity', () => {
   it('preserves package names, repository identity, and publication gates', () => {
@@ -50,11 +59,21 @@ describe('workspace identity', () => {
     expect(rootManifest).not.toHaveProperty('dependencies');
     expect(rootManifest).not.toHaveProperty('optionalDependencies');
     expect(rootManifest).not.toHaveProperty('peerDependencies');
-    expect(Object.keys(rootManifest.devDependencies).sort()).toEqual(Object.keys(expectedDevDependencies).sort());
+    expectExactDevDependencyKeys(rootManifest.devDependencies);
     for (const [name, version] of Object.entries(expectedDevDependencies)) {
       expect(rootManifest.devDependencies[name]).toBe(version);
-      expect(rootManifest.devDependencies[name]).not.toMatch(/[\^~]/);
+      if (version !== 'workspace:*') {
+        expect(rootManifest.devDependencies[name]).not.toMatch(/[\^~]/);
+      }
     }
+  });
+
+  it.each([
+    ['unexpected-tool', '1.0.0'],
+    ['@netspan/whatever', 'workspace:*'],
+  ])('rejects an unexpected root devDependency %s', (name, version) => {
+    const devDependencies = { ...rootManifest.devDependencies, [name]: version };
+    expect(() => expectExactDevDependencyKeys(devDependencies)).toThrow();
   });
 
   it('preserves workspace configuration and package directories', () => {

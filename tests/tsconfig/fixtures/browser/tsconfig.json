@@ -1,0 +1,8 @@
+{
+  "extends": "@netspan/tsconfig/browser.json",
+  "files": [
+    "valid/browser-ok.ts",
+    "invalid/node-global-in-browser.ts",
+    "../node/invalid/dom-in-node.ts"
+  ]
+}

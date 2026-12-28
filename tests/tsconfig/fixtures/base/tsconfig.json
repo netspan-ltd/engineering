@@ -1,0 +1,11 @@
+{
+  "extends": "@netspan/tsconfig/base.json",
+  "files": [
+    "valid/ok.ts",
+    "invalid/unchecked-index.ts",
+    "invalid/omitted-optional.ts",
+    "invalid/missing-override.ts",
+    "invalid/missing-return.ts",
+    "invalid/implicit-any.ts"
+  ]
+}
