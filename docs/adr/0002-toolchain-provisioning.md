@@ -91,13 +91,13 @@ Because `engines.node` is pinned exactly and `engineStrict` is on, the workspace
 only on Node 26.15.1; cross-version behaviour for consumers is proven later (E05) by testing packed tarballs
 inside outside-consumer projects on each supported runtime, not by relaxing this pin. The published packages'
 supported CONSUMER ranges — Node 26 primary, 24 supported, 22 transitional — are to be recorded separately
-in `docs/COMPATIBILITY.md` (to be authored in 01-04, not yet present); no consumer-facing guidance may
+in `docs/COMPATIBILITY.md` (authored in 01-04); no consumer-facing guidance may
 hardcode the exact 26.15.1 development value or any local nvm/workstation path.
 
 The clean-room reproducibility proof is assigned to companion plan 01-08 (`scripts/verify-reproducibility.mjs`,
-run by `pnpm run verify:repro`); that script is not yet authored. It is to be kept off the fast CI job and
-referenced from the weekly scheduled workflow (01-05, also not yet built). Its guarantee is deliberately
-SCOPED and labelled: when run, it will show only that, for THIS toolchain and THESE committed
+run by `pnpm run verify:repro`); that script is authored and accepted (01-08). It is kept off the fast CI job and
+referenced from the weekly scheduled workflow (`scheduled.yml`, 01-05). Its guarantee is deliberately
+SCOPED and labelled: each run shows only that, for THIS toolchain and THESE committed
 inputs on linux-x64, two genuinely independent cold clean rooms — each a fresh store and cache, never a
 shared warm cache or a single common binary path — reproduce the same `pnpm-lock.yaml` digest, the same
 sorted `node_modules/.pnpm` layout, and the same native pnpm binary SHA-256. It is NOT a cross-platform or
@@ -114,10 +114,12 @@ independent review; `npm run typecheck` and `npm test` run green. `strictDepBuil
 
 A publish-capable workflow — `release.yml` — is DEFERRED to E05/E06: no publish-capable or OIDC
 trusted-publishing workflow exists this phase, and `publishConfig.access: public` on the three `private:
-true` packages stays inert until then. The `check:security` and `verify:foundation` security step (01-01),
-`lint` and `format:check` (E03 rule content), the E05 cross-platform/compatibility proof, E06 publication,
-and the 01-08 clean-room reproducibility proof (`verify:repro`) remain **NOT RUN** and assigned to their own
-plans. The Task 1 host acceptance still covers provision and verify, digest-before-execution, exact identity,
+true` packages stays inert until then. The `check:security`/`verify:foundation` security step (01-01) and the 01-08 clean-room reproducibility proof
+(`verify:repro`) are built and pass in the LOCAL suite/run; the read-only CI and scheduled workflows (01-05) are
+authored and SHA-pinned and their workflow-invariant TESTS pass in the local suite (the workflows themselves have
+not executed). All are accepted on the feature branch after independent review; HOSTED CI has NOT RUN and a local
+run does not prove hosted execution. `lint` and `format:check` (E03 rule content), the E05
+cross-platform/compatibility proof, and E06 publication remain **NOT RUN** and assigned to their own plans. The Task 1 host acceptance still covers provision and verify, digest-before-execution, exact identity,
 version and platform rejection, isolated verification, the closed interface, cancellation, exit status and
 the legitimate workflow; the cycle-5 CLI findings are eliminated by design, not recorded as passed tests of
 removed paths.

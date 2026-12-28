@@ -13,7 +13,7 @@ A review is void if HEAD moves: the reviewer pins the exact SHA and reruns the c
 
 ## wave test plan
 
-Run a quick `vitest run` for each task. For each wave and the phase gate, run `pnpm run verify:foundation` and `node scripts/check-toolchain.mjs`. The foundation gate is `verify:toolchain && typecheck && test && check:security`. The slow `verify:repro` runs only in the weekly scheduled workflow, which is not yet built. CI stays NOT RUN when there is no push this phase.
+Run a quick `vitest run` for each task. For each wave and the phase gate, run `pnpm run verify:foundation` and `node scripts/check-toolchain.mjs`. The foundation gate is `verify:toolchain && typecheck && test && check:security`. The slow `verify:repro` runs only in the weekly scheduled workflow (`scheduled.yml`), authored and SHA-pinned this phase (01-05). CI stays NOT RUN when there is no push this phase.
 
 ## Independent stage approval
 

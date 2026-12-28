@@ -19,10 +19,45 @@ describe('Dependabot configuration', () => {
     expect(npm.cooldown).toEqual({ 'default-days': 7, 'semver-major-days': 14, 'semver-minor-days': 7, 'semver-patch-days': 3 });
     expect(actions.cooldown).toEqual({ 'default-days': 7 });
   });
-  it('keeps the TypeScript ceiling and first-match group order', () => {
-    expect(npm.ignore).toContainEqual({ 'dependency-name': 'typescript', versions: ['>=6.1.0'] });
+  it('enforces the TypeScript ceiling by acceptance test, not a security-suppressing ignore (with negative controls)', () => {
+    // Owner-authorised deviation (2026-12-28): the approved TS pin ceiling (< 6.1.0, the
+    // typescript-eslint type-aware limit) is NOT enforced via a Dependabot `ignore` version range,
+    // because that would also suppress SECURITY updates. It is enforced here, at acceptance, so an
+    // unapproved upgrade cannot enter accepted history while Dependabot may still propose security
+    // updates for human review.
+    // 1) NO update entry may carry a `versions`-range ignore at all. A Dependabot `ignore` with a
+    //    `versions` range suppresses SECURITY updates for that range, and `dependency-name` accepts
+    //    wildcards, so an exact-name check on 'typescript' would miss a re-added `dependency-name:
+    //    'typescript*'` or `'*'` rule that re-suppresses the ceiling. None is needed today, so reject
+    //    every version-range ignore across all update entries (the exact TS pin 6.0.3 is additionally
+    //    enforced by tests/toolchain/identity.test.mjs — defence in depth).
+    const rangedIgnores = (update) => (update.ignore ?? []).filter((entry) => (entry.versions?.length ?? 0) > 0);
+    expect(config.updates.flatMap(rangedIgnores)).toEqual([]);
+    // negative controls: each re-added ignore shape (exact, wildcard, catch-all) MUST be caught.
+    for (const name of ['typescript', 'typescript*', '*']) {
+      expect(rangedIgnores({ ignore: [{ 'dependency-name': name, versions: ['>=6.1.0'] }] })).not.toEqual([]);
+    }
+    // the typescript GROUP (batches PRs; does not gate) and first-match group order are unchanged.
     expect(Object.keys(npm.groups)).toEqual(['formatting', 'typescript', 'eslint', 'tooling']);
     expect(npm.groups.tooling.patterns).toEqual(['*']);
+    // 2) acceptance control: the committed typescript version stays within the approved window
+    //    [5.9.3, 6.1.0) in BOTH the root manifest declaration AND every lockfile-resolved entry.
+    const parse3 = (v) => String(v).replace(/^[^\d]*/, '').split('.').slice(0, 3).map((n) => parseInt(n, 10));
+    const cmp = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+    const inRange = (v) => cmp(parse3(v), [5, 9, 3]) >= 0 && cmp(parse3(v), [6, 1, 0]) < 0;
+    // negative controls: the comparator MUST reject out-of-range and accept in-range
+    for (const bad of ['6.1.0', '7.0.0', '5.9.2', '6.2.3']) expect(inRange(bad), bad).toBe(false);
+    for (const ok of ['6.0.3', '5.9.3', '6.0.99']) expect(inRange(ok), ok).toBe(true);
+    const rootPkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'));
+    const declared = (rootPkg.devDependencies ?? {}).typescript;
+    expect(declared, 'root devDependencies.typescript must be declared').toBeDefined();
+    expect(inRange(declared), `declared typescript=${declared} must be within [5.9.3,6.1.0)`).toBe(true);
+    const lock = readFileSync(resolve(root, 'pnpm-lock.yaml'), 'utf8');
+    const resolved = [...lock.matchAll(/(?<![\w@/-])typescript@(\d+\.\d+\.\d+)/g)].map((m) => m[1]);
+    expect(resolved.length, 'lockfile must resolve typescript').toBeGreaterThan(0);
+    for (const version of resolved) {
+      expect(inRange(version), `lockfile typescript@${version} must be within [5.9.3,6.1.0)`).toBe(true);
+    }
   });
   it('introduces nothing that gates stable or security updates (with negative controls)', () => {
     const gatesStableOrSecurity = (update) =>

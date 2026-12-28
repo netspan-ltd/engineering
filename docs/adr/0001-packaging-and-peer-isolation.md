@@ -45,8 +45,7 @@ main `.` export therefore never loads Astro or another optional framework peer. 
 consumer acceptance case is that importing `.` succeeds without astro installed. The negative
 boundary is that only the `./astro` subpath may require astro. Angular, NestJS and RxJS support
 is out of scope for E02. The Astro profile pulls in no Angular, NestJS, RxJS or other-framework
-dependency: a profile's subpath may require only its own framework peer, and the dependency-graph
-test enforces that no denylisted framework appears in any package's dependency closure.
+dependency: a profile's subpath may require only its own framework peer, and the dependency-graph test enforces that no denylisted framework appears in any package's declared install-time dependencies (its `dependencies`, `peerDependencies` and `optionalDependencies`, direct only — the resolved transitive closure is added once populated in E03).
 
 The full external-tarball consumer matrix is deferred to E05: install each tarball in a clean
 consumer, with and without each optional peer, across the Node tiers.
