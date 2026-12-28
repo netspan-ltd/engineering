@@ -80,7 +80,8 @@ it.each([
     // Check keys because Prettier marks regular rules with "off" and special rules with 0.
     const overlaps = Object.entries(config.rules)
       .filter(
-        ([ruleId, [severity]]) => severity !== 0 && Object.hasOwn(eslintConfigPrettier.rules, ruleId),
+        ([ruleId, [severity]]) =>
+          severity !== 0 && Object.hasOwn(eslintConfigPrettier.rules, ruleId),
       )
       .map(([ruleId]) => ruleId);
     expect(overlaps).toEqual([]);

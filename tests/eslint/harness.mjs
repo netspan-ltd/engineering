@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+
 import { ESLint } from 'eslint';
 
 export const fixturesDir = fileURLToPath(new URL('./fixtures/', import.meta.url));

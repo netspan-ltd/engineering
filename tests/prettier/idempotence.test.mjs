@@ -74,9 +74,7 @@ it.each([
   const second = await lintThenFormat(first.formatted, filePath, linted);
   expect(second.fixed).toBe(first.formatted);
   expect(second.formatted).toBe(first.formatted);
-  expect(await meaning(first.formatted, filePath)).toStrictEqual(
-    await meaning(source, filePath),
-  );
+  expect(await meaning(first.formatted, filePath)).toStrictEqual(await meaning(source, filePath));
   if (file === 'sample.md') expect(first.formatted).toContain('First line.  \nSecond line.');
   expect(readFileSync(filePath)).toStrictEqual(originalBytes);
 });

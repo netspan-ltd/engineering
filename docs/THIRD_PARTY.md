@@ -7,16 +7,16 @@ The recorded E02 pnpm licence inventory covers 165 distinct third-party dependen
 This workspace ships no application. `@netspan/eslint-config` declares `typescript-eslint@8.77.0`, `globals@17.15.1` and `eslint-plugin-simple-import-sort@14.0.0` as direct dependencies. They are runtime dependencies of the config package and part of a consumer's development toolchain when the config is installed as a dev dependency.
 
 | Full tree third-party licence | Packages by distinct name |
-| --- | ---: |
-| MIT | 131 |
-| Apache-2.0 | 14 |
-| ISC | 7 |
-| BSD-2-Clause | 5 |
-| BSD-3-Clause | 2 |
-| BlueOak-1.0.0 | 2 |
-| CC0-1.0 | 1 |
-| CC-BY-3.0 | 1 |
-| MPL-2.0 | 2 |
+| ----------------------------- | ------------------------: |
+| MIT                           |                       131 |
+| Apache-2.0                    |                        14 |
+| ISC                           |                         7 |
+| BSD-2-Clause                  |                         5 |
+| BSD-3-Clause                  |                         2 |
+| BlueOak-1.0.0                 |                         2 |
+| CC0-1.0                       |                         1 |
+| CC-BY-3.0                     |                         1 |
+| MPL-2.0                       |                         2 |
 
 The owner-approved licence policy permits the first six licences for any package. The following named exceptions are development-only, as a licence-policy decision alongside MPL-2.0 (D3):
 

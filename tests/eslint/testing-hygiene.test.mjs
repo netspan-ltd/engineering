@@ -70,7 +70,10 @@ describe('testing hygiene', () => {
       { ...skipped, suppressions: [{ kind: 'directive' }] },
     ]);
 
-    const withoutDirective = authorizedSource.replace(/^\/\* eslint-disable-next-line[^\n]*\n/mu, '');
+    const withoutDirective = authorizedSource.replace(
+      /^\/\* eslint-disable-next-line[^\n]*\n/mu,
+      '',
+    );
     const unsuppressed = await lintSource(eslint, authorizedPath, withoutDirective);
     expect(unsuppressed.messages).toMatchObject([skipped]);
     expect(unsuppressed.suppressedMessages).toEqual([]);
@@ -109,7 +112,8 @@ export const label = basename('fixture');
       { ruleId: 'simple-import-sort/imports', severity: 2 },
     ]);
 
-    const directive = '/* eslint-disable simple-import-sort/imports -- Keep module evaluation order. */';
+    const directive =
+      '/* eslint-disable simple-import-sort/imports -- Keep module evaluation order. */';
     const suppressed = await lintSource(
       createESLint(config, { fix: true }),
       jsTestPath,

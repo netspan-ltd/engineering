@@ -1,9 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, rmSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve, dirname } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, it, expect, afterAll } from 'vitest';
+
+import { afterAll, describe, expect, it } from 'vitest';
+
 import { getVerifiedPnpm } from '../../scripts/check-toolchain.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -29,23 +31,31 @@ for (const pkg of PKGS) {
       try {
         execFileSync(getVerifiedPnpm(), ['exec', 'publint', '--strict'], { cwd, encoding: 'utf8' });
       } catch (err) {
-        throw new Error(`publint --strict failed for ${pkg.name}: ${err.stdout || ''}${err.stderr || ''}`);
+        throw new Error(
+          `publint --strict failed for ${pkg.name}: ${err.stdout || ''}${err.stderr || ''}`,
+        );
       }
       const manifest = JSON.parse(readFileSync(join(root, pkg.dir, 'package.json'), 'utf8'));
       expect(manifest.private).toBe(true);
       // `./package.json` is exported explicitly (ADR decision).
       expect(manifest.exports['./package.json']).toBe('./package.json');
       const output = execFileSync(getVerifiedPnpm(), ['pack', '--pack-destination', packRoot], {
-        cwd, encoding: 'utf8',
+        cwd,
+        encoding: 'utf8',
       });
       const filename = output.trim().split('\n').at(-1).trim();
       const tgzPath = resolve(packRoot, filename);
       const entries = execFileSync('tar', ['-tzf', tgzPath], { encoding: 'utf8' })
-        .split('\n').filter(Boolean);
+        .split('\n')
+        .filter(Boolean);
       // EXACT packed set (T-1-09): only the files allowlist + the always-included package.json and
       // the workspace LICENSE copied in by `pnpm pack`. Any unintended file (e.g. a leaked .env)
       // would make this fail.
-      const expected = ['package/package.json', 'package/LICENSE', ...manifest.files.map((f) => `package/${f}`)].sort();
+      const expected = [
+        'package/package.json',
+        'package/LICENSE',
+        ...manifest.files.map((f) => `package/${f}`),
+      ].sort();
       expect(entries.slice().sort()).toEqual(expected);
       // every exports target resolves to a packed file (clear per-target message)
       for (const target of exportTargets(manifest.exports)) {

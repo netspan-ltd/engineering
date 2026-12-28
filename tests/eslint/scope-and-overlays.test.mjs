@@ -1,12 +1,14 @@
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
 import base from '@netspan/eslint-config';
 import browser from '@netspan/eslint-config/browser';
 import node from '@netspan/eslint-config/node';
 import testing from '@netspan/eslint-config/testing';
 import typescript from '@netspan/eslint-config/typescript';
 import { describe, expect, it } from 'vitest';
+
 import { createESLint, fixturesDir, lintFixture, lintSource } from './harness.mjs';
 
 const requireFromConfig = createRequire(import.meta.resolve('@netspan/eslint-config'));
@@ -119,7 +121,9 @@ describe('flat config scope and environment overlays', () => {
     'adds browser globals to .%s files',
     async (extension) => {
       const filePath = join(fixturesDir, 'src', `entry.${extension}`);
-      const config = await createESLint([...typescript, ...browser]).calculateConfigForFile(filePath);
+      const config = await createESLint([...typescript, ...browser]).calculateConfigForFile(
+        filePath,
+      );
       expect(config.languageOptions.globals).toHaveProperty('window');
     },
   );
@@ -127,7 +131,9 @@ describe('flat config scope and environment overlays', () => {
   it('keeps the browser and Node environments separate', async () => {
     const filePath = join(fixturesDir, 'js/entry.js');
     const nodeConfig = await createESLint([...base, ...node]).calculateConfigForFile(filePath);
-    const browserConfig = await createESLint([...base, ...browser]).calculateConfigForFile(filePath);
+    const browserConfig = await createESLint([...base, ...browser]).calculateConfigForFile(
+      filePath,
+    );
 
     expect(nodeConfig.languageOptions.globals).not.toHaveProperty('window');
     expect(browserConfig.languageOptions.globals).toHaveProperty('document');

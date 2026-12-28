@@ -1,0 +1,108 @@
+{
+  "$comment": "Initial E03 effective-behaviour baseline for independent review. No prior release.",
+  "snapshot": {
+    "base": {
+      "compilerOptions": {
+        "exactOptionalPropertyTypes": true,
+        "module": 199,
+        "moduleResolution": 99,
+        "noFallthroughCasesInSwitch": true,
+        "noImplicitOverride": true,
+        "noImplicitReturns": true,
+        "noPropertyAccessFromIndexSignature": true,
+        "noUncheckedIndexedAccess": true,
+        "strict": true,
+        "types": [],
+        "useUnknownInCatchVariables": true,
+        "verbatimModuleSyntax": true
+      },
+      "declarations": {}
+    },
+    "browser": {
+      "compilerOptions": {
+        "exactOptionalPropertyTypes": true,
+        "lib": [
+          "lib.es2023.d.ts",
+          "lib.dom.d.ts",
+          "lib.dom.iterable.d.ts"
+        ],
+        "module": 199,
+        "moduleResolution": 99,
+        "noFallthroughCasesInSwitch": true,
+        "noImplicitOverride": true,
+        "noImplicitReturns": true,
+        "noPropertyAccessFromIndexSignature": true,
+        "noUncheckedIndexedAccess": true,
+        "strict": true,
+        "target": 10,
+        "types": [],
+        "useUnknownInCatchVariables": true,
+        "verbatimModuleSyntax": true
+      },
+      "declarations": {
+        "extends": "./base.json"
+      }
+    },
+    "node": {
+      "compilerOptions": {
+        "exactOptionalPropertyTypes": true,
+        "lib": [
+          "lib.es2023.d.ts"
+        ],
+        "module": 199,
+        "moduleResolution": 99,
+        "noFallthroughCasesInSwitch": true,
+        "noImplicitOverride": true,
+        "noImplicitReturns": true,
+        "noPropertyAccessFromIndexSignature": true,
+        "noUncheckedIndexedAccess": true,
+        "strict": true,
+        "target": 10,
+        "types": [
+          "node"
+        ],
+        "useUnknownInCatchVariables": true,
+        "verbatimModuleSyntax": true
+      },
+      "declarations": {
+        "extends": "./base.json"
+      }
+    },
+    "root": {
+      "compilerOptions": {
+        "exactOptionalPropertyTypes": true,
+        "lib": [
+          "lib.es2023.d.ts"
+        ],
+        "module": 199,
+        "moduleResolution": 99,
+        "noEmit": true,
+        "noFallthroughCasesInSwitch": true,
+        "noImplicitOverride": true,
+        "noImplicitReturns": true,
+        "noPropertyAccessFromIndexSignature": true,
+        "noUncheckedIndexedAccess": true,
+        "skipLibCheck": true,
+        "strict": true,
+        "target": 10,
+        "types": [
+          "node"
+        ],
+        "useUnknownInCatchVariables": true,
+        "verbatimModuleSyntax": true
+      },
+      "declarations": {
+        "exclude": [
+          "tests/**/fixtures/**"
+        ],
+        "extends": "@netspan/tsconfig/node.json",
+        "files": [
+          "types/placeholder.ts"
+        ],
+        "include": [
+          "types/**/*.ts"
+        ]
+      }
+    }
+  }
+}

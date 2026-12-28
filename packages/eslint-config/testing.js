@@ -10,7 +10,8 @@ const testMember =
 const testCall =
   `CallExpression:matches([callee.type="Identifier"][callee.name=${testNames}], ` +
   `:has(> ${testMember}.callee))`;
-const skipAlias = 'CallExpression[callee.type="Identifier"][callee.name=/^(?:xdescribe|xit|xtest)$/]';
+const skipAlias =
+  'CallExpression[callee.type="Identifier"][callee.name=/^(?:xdescribe|xit|xtest)$/]';
 
 function testModifier(name) {
   const property = `:matches([computed=false][property.name="${name}"], [computed=true][property.value="${name}"])`;

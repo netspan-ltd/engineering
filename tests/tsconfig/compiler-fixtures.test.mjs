@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
@@ -89,11 +90,17 @@ describe('shared TypeScript config fixtures', () => {
     const diagnostics = ts.getPreEmitDiagnostics(program);
     const details = formatDiagnostics(diagnostics) || 'The compiler returned no diagnostics.';
     expect(diagnostics, details).toHaveLength(expectedCodes.length);
-    expect(diagnostics.every(({ file }) => file?.fileName === fixturePath), details).toBe(true);
+    expect(
+      diagnostics.every(({ file }) => file?.fileName === fixturePath),
+      details,
+    ).toBe(true);
 
     const codes = diagnostics.map(({ code }) => code);
     for (const acceptedCodes of expectedCodes) {
-      expect(codes.some((code) => acceptedCodes.includes(code)), details).toBe(true);
+      expect(
+        codes.some((code) => acceptedCodes.includes(code)),
+        details,
+      ).toBe(true);
     }
   });
 });

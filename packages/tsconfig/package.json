@@ -16,6 +16,12 @@
     "./browser.json": "./browser.json",
     "./package.json": "./package.json"
   },
-  "files": ["base.json", "node.json", "browser.json"],
-  "publishConfig": { "access": "public" }
+  "files": [
+    "base.json",
+    "node.json",
+    "browser.json"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
 }

@@ -1,7 +1,9 @@
 import { join, normalize } from 'node:path';
+
 import typescript from '@netspan/eslint-config/typescript';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
+
 import { createESLint, fixturesDir, lintFixture, lintSource } from './harness.mjs';
 
 const tsFixtureDir = join(fixturesDir, 'ts');

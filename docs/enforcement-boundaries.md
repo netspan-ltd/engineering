@@ -64,8 +64,8 @@ alongside their `node:` forms.
 
 ENG-07's dynamic graph boundaries are outside static lint. These rules do not resolve graph
 reachability, evaluate conditional loading, or establish architectural or runtime guarantees.
-Plan 02-05 is scheduled to add a manifest no-circular check for the declared workspace package
-graph. That check is **NOT RUN** and cycles are currently unchecked.
+The [workspace cycle check](../tests/contract/no-circular-deps.test.mjs) covers declared workspace
+package dependencies and the root config consumption edges. Its acceptance status is **NOT RUN**.
 Independent `/cr` review covers boundary design, transitive and dynamic loading assumptions, and
 the evidence needed to support runtime claims. Consumers need integration tests to support claims
 about runtime behavior.
@@ -88,7 +88,7 @@ option values other than literal `true`, options supplied through variables or s
 through renamed or namespace APIs, wrappers, or factory results such as `it.each(cases)(...)`.
 TypeScript expression wrappers (as/satisfies/non-null) such as `(it as any).only`, `it!.only`,
 `(it satisfies X).only`, and `{ skip: true } as const`, and template-literal callees or keys such as
-`` it[`only`] `` and `` { [`skip`]: true } `` are also outside static lint coverage.
+``it[`only`]`` and ``{ [`skip`]: true }`` are also outside static lint coverage.
 Review covers intentional exclusions and conditional execution, and runtime test results show
 which tests ran. Vitest's `allowOnly: false` remains the repository's runtime guard for focused
 tests. Test isolation and flakiness also require execution and review.

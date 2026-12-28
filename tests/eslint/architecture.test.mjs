@@ -104,7 +104,8 @@ describe('configurable import restrictions', () => {
         ruleId: 'no-restricted-imports',
         messageId: 'patternWithCustomMessage',
         severity: 2,
-        message: "'node:fs' import is restricted from being used by a pattern. Use a browser-compatible dependency here.",
+        message:
+          "'node:fs' import is restricted from being used by a pattern. Use a browser-compatible dependency here.",
       },
     ]);
     await expect(

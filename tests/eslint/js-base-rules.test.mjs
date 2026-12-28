@@ -1,7 +1,9 @@
 import { join } from 'node:path';
+
 import base from '@netspan/eslint-config';
 import node from '@netspan/eslint-config/node';
 import { describe, expect, it } from 'vitest';
+
 import { createESLint, fixturesDir, lintFixture, lintSource } from './harness.mjs';
 
 const eslint = createESLint(base);
@@ -65,6 +67,8 @@ describe('the JavaScript base profile', () => {
 
   it('rejects an invalid flat config as fixture evidence', async () => {
     const invalid = createESLint([...base, { rules: { 'missing-rule': 'error' } }]);
-    await expect(lintSource(invalid, filePath, '')).rejects.toThrow(/Could not find "missing-rule"/);
+    await expect(lintSource(invalid, filePath, '')).rejects.toThrow(
+      /Could not find "missing-rule"/,
+    );
   });
 });

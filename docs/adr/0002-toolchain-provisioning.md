@@ -51,11 +51,12 @@ or its ordinary children.
 ## pnpm 12.31.0 configuration precedence
 
 For pnpm-native settings, the empirically observed precedence is CLI `--config.<key>` > environment
+
 > project `pnpm-workspace.yaml` > global `config.yaml`. Only the all-lower `pnpm_config_` and
-all-upper `PNPM_CONFIG_` prefixes are honored; `npm_config_*` and mixed-case prefixes are not honored
-for native settings. The global config home is selected by `PNPM_CONFIG_HOME`, then
-`XDG_CONFIG_HOME/pnpm`, then `HOME/.config/pnpm`. User `~/.npmrc` can also supply settings such as the
-registry. `XDG_DATA_HOME` controls the store location.
+> all-upper `PNPM_CONFIG_` prefixes are honored; `npm_config_*` and mixed-case prefixes are not honored
+> for native settings. The global config home is selected by `PNPM_CONFIG_HOME`, then
+> `XDG_CONFIG_HOME/pnpm`, then `HOME/.config/pnpm`. User `~/.npmrc` can also supply settings such as the
+> registry. `XDG_DATA_HOME` controls the store location.
 
 First-class flags such as `--dangerously-allow-all-builds` and the `with` and `self-update`
 subcommands exist and can override policy or select another pnpm version. The `--config` and

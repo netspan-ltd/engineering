@@ -1,23 +1,26 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, it, expect } from 'vitest';
+
+import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const readManifest = (...parts) => JSON.parse(readFileSync(join(root, ...parts, 'package.json'), 'utf8'));
+const readManifest = (...parts) =>
+  JSON.parse(readFileSync(join(root, ...parts, 'package.json'), 'utf8'));
 const rootManifest = readManifest();
 const packages = ['eslint-config', 'prettier-config', 'tsconfig'].map((name) => ({
   name,
   manifest: readManifest('packages', name),
 }));
-// This edit tightens an accepted E02 identity invariant and requires independent /cr review.
+// The exact coverage provider pin extends an accepted E02 invariant. Requires independent /cr review.
 const expectedDevDependencies = {
   '@changesets/cli': '3.2.0',
   '@netspan/eslint-config': 'workspace:*',
   '@netspan/prettier-config': 'workspace:*',
   '@netspan/tsconfig': 'workspace:*',
   '@types/node': '26.6.12',
+  '@vitest/coverage-v8': '5.1.2',
   eslint: '10.17.0',
   'eslint-config-prettier': '10.2.0',
   prettier: '3.10.3',
@@ -69,7 +72,12 @@ describe('workspace identity', () => {
         expect(manifest).not.toHaveProperty('peerDependenciesMeta');
         continue;
       }
-      for (const field of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']) {
+      for (const field of [
+        'dependencies',
+        'devDependencies',
+        'optionalDependencies',
+        'peerDependencies',
+      ]) {
         expect(manifest).not.toHaveProperty(field);
       }
     }
@@ -97,13 +105,19 @@ describe('workspace identity', () => {
     ['unexpected-tool', '1.0.0'],
     ['@netspan/whatever', 'workspace:*'],
   ])('rejects an unexpected root devDependency %s', (name, version) => {
-    const devDependencies = { ...rootManifest.devDependencies, [name]: version };
+    const devDependencies = { ...expectedDevDependencies, [name]: version };
+    expect(Object.keys(devDependencies)).toHaveLength(16);
     expect(() => expectExactDevDependencyKeys(devDependencies)).toThrow();
   });
 
   it('preserves workspace configuration and package directories', () => {
     const workspace = parse(readFileSync(join(root, 'pnpm-workspace.yaml'), 'utf8'));
-    for (const field of ['overrides', 'packageExtensions', 'patchedDependencies', 'peerDependencyRules']) {
+    for (const field of [
+      'overrides',
+      'packageExtensions',
+      'patchedDependencies',
+      'peerDependencyRules',
+    ]) {
       expect(workspace).not.toHaveProperty(field);
     }
     const directories = readdirSync(join(root, 'packages'), { withFileTypes: true })

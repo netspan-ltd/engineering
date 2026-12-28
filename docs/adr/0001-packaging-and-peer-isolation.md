@@ -17,21 +17,14 @@ Packages use ESM and expose composable configurations through an `exports` subpa
 Each map explicitly exports `./package.json`; `exports` encapsulates everything not listed.
 A `files` allowlist controls the published tarball, including the files targeted by exports.
 
-The current map contains only entries that exist today:
+| Package                    | Exists in E03                                                                                   | Planned for E04 |
+| -------------------------- | ----------------------------------------------------------------------------------------------- | --------------- |
+| `@netspan/eslint-config`   | `.` (base), `./typescript`, `./node`, `./browser`, `./testing`, `./package.json`                | `./astro`       |
+| `@netspan/prettier-config` | `.`, `./package.json`                                                                           | `./astro`       |
+| `@netspan/tsconfig`        | `.` (alias for `./base.json`), `./base.json`, `./node.json`, `./browser.json`, `./package.json` | `./astro.json`  |
 
-- All three packages export `.` and `./package.json`.
-- `@netspan/tsconfig` additionally exports `./base.json`.
-
-Planned subpath map (recorded now; only the entries in the "Exists today" column are created in
-E02 — the rest are planned and added when their files are implemented in E03/E04):
-
-| Package | Planned subpaths | Exists today |
-|---------|------------------|--------------|
-| @netspan/eslint-config | `.` (= base), `./typescript`, `./node`, `./browser`, `./testing`, `./astro` | `.`, `./package.json` |
-| @netspan/prettier-config | `.`, `./astro` | `.`, `./package.json` |
-| @netspan/tsconfig | `.` (= `base.json`), `./base.json`, `./node.json`, `./browser.json`, `./astro.json` | `.`, `./base.json`, `./package.json` |
-
-Future subpaths such as `./astro` (and the others in the table) are planned, not yet created.
+The Astro subpaths are outside E03. See the [consumer SemVer policy](../semver-policy.md)
+for the exported interface and change classification.
 Each package remains `private: true` until E05/E06. Only explicitly declared release packages
 are ever published.
 
@@ -40,19 +33,30 @@ eslint, typescript and prettier belong in bounded `peerDependencies`. Framework-
 including astro packages and jsx-a11y, belong in optional `peerDependencies`, with
 `peerDependenciesMeta` marking each as `optional: true`.
 
-For R04, a subpath imports its framework modules only from its own file. Importing a package's
-main `.` export therefore never loads Astro or another optional framework peer. The positive
-consumer acceptance case is that importing `.` succeeds without astro installed. The negative
-boundary is that only the `./astro` subpath may require astro. Angular, NestJS and RxJS support
-is out of scope for E02. The Astro profile pulls in no Angular, NestJS, RxJS or other-framework
-dependency: a profile's subpath may require only its own framework peer, and the dependency-graph test enforces that no denylisted framework appears in any package's declared install-time dependencies (its `dependencies`, `peerDependencies` and `optionalDependencies`, direct only — the resolved transitive closure is added once populated in E03).
+| Package                    | E03 dependencies                                                                         | E03 peers                                      |
+| -------------------------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `@netspan/eslint-config`   | `eslint-plugin-simple-import-sort@14.0.0`, `globals@17.15.1`, `typescript-eslint@8.77.0` | ESLint `^10.17.0`, TypeScript `>=5.9.3 <6.1.0` |
+| `@netspan/prettier-config` | None                                                                                     | Prettier `~3.10.3`                             |
+| `@netspan/tsconfig`        | None                                                                                     | None                                           |
+
+Node-profile consumers provide their own `@types/node`. The E03 manifests declare no
+framework or optional dependencies. The root workspace links serve self-hosting and are absent
+from packed manifests.
+
+For R04, a framework subpath may import only its own optional framework peers. The main `.`
+exports must load without those peers installed. Astro peer loading is reserved for the
+planned Astro subpaths. The dependency-graph test checks the direct install-time declarations
+for denylisted frameworks, including Angular, NestJS and RxJS. The E03 outside-workspace
+consumer test checks the packed E03 packages and their resolved dependency closure against the
+tracked lockfile.
 
 The full external-tarball consumer matrix is deferred to E05: install each tarball in a clean
 consumer, with and without each optional peer, across the Node tiers.
 
 ## Status
 
-Accepted for E02: design and executable isolation invariants only; nothing is published.
+Accepted for E02 packaging and isolation. The export and dependency tables reflect the E03
+manifests. The packages are unpublished.
 
 ## Consequences
 
