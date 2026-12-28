@@ -31,8 +31,8 @@ comparison and classification logic that controls the snapshot gate. Declarative
 JSON (including snapshots), and fixtures supply inputs checked by the snapshots and the
 requirement tests above.
 
-The repository's coverage command runs the contract tests. The following executable consumer
-checks are exercised by the full test suite in `verify:foundation` outside that coverage run.
+The coverage command runs the contract tests. The three consumer modules below are outside the
+measured set. Their install and provenance cases run in the full `verify:foundation` test suite.
 
 - [consumer-lock.mjs](../scripts/lib/consumer-lock.mjs) is exercised against the actual lock from
   the isolated pnpm consumer and through fault-injected locks that isolate the closure predicates.
@@ -46,3 +46,5 @@ checks are exercised by the full test suite in `verify:foundation` outside that 
   assert exit status and diagnostics for valid, malformed and stale records, altered or absent
   retained archives, and archives whose recorded digests match but whose contents differ from
   the hashed inputs. [Provenance fixtures](../tests/consumer/verify-provenance.test.mjs)
+
+The Prettier package declares a `~3.10.3` peer range. The tests exercise Prettier 3.10.3.

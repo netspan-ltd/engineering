@@ -1,7 +1,15 @@
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import {
+  copyFileSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, join } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 
 import { expect, it } from 'vitest';
@@ -14,6 +22,32 @@ import {
   root,
   withConsumerTemp,
 } from '../../scripts/lib/consumer-artifacts.mjs';
+
+const inputPaths = [
+  '.npmrc',
+  '.nvmrc',
+  'LICENSE',
+  'package.json',
+  'packages/eslint-config/architecture.js',
+  'packages/eslint-config/browser.js',
+  'packages/eslint-config/globals.js',
+  'packages/eslint-config/imports.js',
+  'packages/eslint-config/index.js',
+  'packages/eslint-config/node.js',
+  'packages/eslint-config/package.json',
+  'packages/eslint-config/testing.js',
+  'packages/eslint-config/typescript.js',
+  'packages/prettier-config/index.js',
+  'packages/prettier-config/package.json',
+  'packages/tsconfig/base.json',
+  'packages/tsconfig/browser.json',
+  'packages/tsconfig/node.json',
+  'packages/tsconfig/package.json',
+  'pnpm-lock.yaml',
+  'pnpm-workspace.yaml',
+  'toolchain.lock.json',
+];
+const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 function tarMemberData(archive, path) {
   const blockSize = 512;
@@ -37,21 +71,36 @@ it(
       const { pnpm } = controlledPnpm(temp);
       const artifacts = packConsumerArtifacts(directory, pnpm);
       const evidence = join(temp, 'fixture-evidence.json');
+      const checkout = join(temp, 'checkout');
+      // Copy the real verifier and its tracked inputs so an input can change under a fixed record.
+      for (const path of [
+        ...inputPaths,
+        'scripts/check-toolchain.mjs',
+        'scripts/lib/consumer-artifacts.mjs',
+        'scripts/verify-provenance.mjs',
+      ]) {
+        const destination = join(checkout, path);
+        mkdirSync(dirname(destination), { recursive: true });
+        copyFileSync(join(root, path), destination);
+      }
+      symlinkSync(join(root, 'node_modules'), join(checkout, 'node_modules'), 'dir');
+      const inputs = Object.fromEntries(
+        inputPaths.map((path) => [path, digest(readFileSync(join(root, path)))]),
+      );
+      expect(packagingInputs()).toStrictEqual(inputs);
+      // Establish fixture evidence from the controlled pack before verifying or altering any bytes.
       const fixture = {
         schemaVersion: 1,
-        inputs: packagingInputs(),
+        inputs,
         toolchain: packingToolchain(),
         artifacts: Object.fromEntries(
-          artifacts.map(({ name, filename, path }) => [
-            name,
-            { filename, sha256: createHash('sha256').update(readFileSync(path)).digest('hex') },
-          ]),
+          artifacts.map(({ name, filename, bytes }) => [name, { filename, sha256: digest(bytes) }]),
         ),
       };
       const verify = (args = ['--artifacts', directory], recordPath = evidence) => {
         const result = spawnSync(
           process.execPath,
-          [join(root, 'scripts/verify-provenance.mjs'), ...args],
+          [join(checkout, 'scripts/verify-provenance.mjs'), ...args],
           {
             cwd: temp,
             encoding: 'utf8',
@@ -99,13 +148,53 @@ it(
 
       const recordFor = (artifact, bytes) => {
         const record = structuredClone(fixture);
-        record.artifacts[artifact.name].sha256 = createHash('sha256').update(bytes).digest('hex');
+        record.artifacts[artifact.name].sha256 = digest(bytes);
         return record;
       };
       writeFileSync(formatter.path, recompressed);
       write(recordFor(formatter, recompressed));
       const recompressionPass = verify();
       expect(recompressionPass.status, recompressionPass.stderr).toBe(0);
+      writeFileSync(formatter.path, formatter.bytes);
+
+      const unpacked = join(temp, 'unpacked');
+      mkdirSync(unpacked);
+      execFileSync('tar', ['-xzf', formatter.path, '-C', unpacked]);
+      const packageDir = join(unpacked, 'package');
+      const manifestPath = join(packageDir, 'package.json');
+      const originalManifest = readFileSync(manifestPath, 'utf8');
+      const recordRepackedArchive = () => {
+        const members = readdirSync(packageDir).map((file) => `package/${file}`);
+        const repacked = execFileSync('tar', ['-czf', '-', '-C', unpacked, ...members]);
+        writeFileSync(formatter.path, repacked);
+        write(recordFor(formatter, repacked));
+      };
+      recordRepackedArchive();
+      const repackedPass = verify();
+      expect(repackedPass.status, repackedPass.stderr).toBe(0);
+      const rejectArchive = (diagnostic) => {
+        recordRepackedArchive();
+        reject(diagnostic);
+      };
+      for (const change of [
+        { scripts: { postinstall: 'node --version' } },
+        { bin: { 'test-config': './index.js' } },
+        { imports: { '#config': './index.js' } },
+        { engines: { node: '>=999' } },
+      ]) {
+        writeFileSync(manifestPath, JSON.stringify({ ...formatter.manifest, ...change }, null, 2));
+        rejectArchive(/@netspan\/prettier-config packed manifest differs from source/);
+      }
+      writeFileSync(
+        manifestPath,
+        JSON.stringify({ ...formatter.manifest, name: '@netspan/substitute' }, null, 2),
+      );
+      rejectArchive(/Packed package name/);
+      writeFileSync(manifestPath, `${originalManifest}\n`);
+      rejectArchive(/@netspan\/prettier-config packed manifest byte format/);
+      writeFileSync(manifestPath, originalManifest);
+      writeFileSync(join(packageDir, 'README.md'), 'Unexpected tar member\n');
+      rejectArchive(/@netspan\/prettier-config packed file set/);
       writeFileSync(formatter.path, formatter.bytes);
 
       // Keep each tar header and manifest intact so the recorded digest matches a valid archive.
@@ -134,8 +223,24 @@ it(
         writeFileSync(artifact.path, artifact.bytes);
       }
 
-      write({ ...fixture, inputs: { ...fixture.inputs, LICENSE: '0'.repeat(64) } });
+      const omitted = { ...inputs };
+      delete omitted['toolchain.lock.json'];
+      const additional = { 'packages/prettier-config/README.md': digest('unrecorded input') };
+      for (const stale of [
+        omitted,
+        { ...omitted, ...additional },
+        { ...inputs, ...additional },
+        { ...inputs, LICENSE: '0'.repeat(64) },
+      ]) {
+        write({ ...fixture, inputs: stale });
+        reject(/Stale provenance evidence for packaging inputs/);
+      }
+      write(fixture);
+      const lockPath = join(checkout, 'pnpm-lock.yaml');
+      const originalLock = readFileSync(lockPath, 'utf8');
+      writeFileSync(lockPath, `${originalLock}\n# Changed fixture input\n`);
       reject(/Stale provenance evidence for packaging inputs/);
+      writeFileSync(lockPath, originalLock);
       write({ ...fixture, toolchain: { ...fixture.toolchain, pnpmSha256: '0'.repeat(64) } });
       reject(/Stale provenance evidence for the packing toolchain/);
       const [first, second] = artifacts.map(({ name }) => name);

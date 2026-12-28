@@ -111,7 +111,7 @@ export function assertConsumerClosure(lock, approved, { tools, locals }) {
   const { lockfileVersion, settings, importers, devDependencies, packages, snapshots, ...extra } =
     lock;
   assert.deepEqual(extra, {}, 'Unexpected consumer lock settings or resolution sources');
-  assert.equal(lockfileVersion, approved.lockfileVersion);
+  assert.equal(lockfileVersion, approved.lockfileVersion, 'Consumer lockfile version');
   assert.deepEqual(settings, approved.settings, 'Consumer lock settings');
   let rootDeps = devDependencies;
   if (importers) {
@@ -150,6 +150,7 @@ export function assertConsumerClosure(lock, approved, { tools, locals }) {
   assert.deepEqual(
     Object.keys(rootDeps).sort(),
     [...Object.keys(tools), ...Object.keys(locals)].sort(),
+    'Consumer root dependency names',
   );
   const pending = [];
   for (const [name, entry] of Object.entries(rootDeps)) {

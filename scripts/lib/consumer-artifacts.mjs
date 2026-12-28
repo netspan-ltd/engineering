@@ -58,16 +58,15 @@ const packages = [
   },
 ];
 
-const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
-
-export function assertPackedManifest(pkg, manifest, sourceVersion) {
+export function assertPackedManifest(pkg, manifest) {
   assert.doesNotMatch(
     JSON.stringify(manifest),
     /"workspace:/,
     `${pkg.name} ships a workspace specifier`,
   );
+  // Enforce the approved package contract independently of the source comparison.
   assert.equal(manifest.name, pkg.name, 'Packed package name');
-  assert.equal(manifest.version, sourceVersion, `${pkg.name} packed version`);
+  assert.equal(manifest.version, pkg.source.version, `${pkg.name} packed version`);
   assert.equal(manifest.private, true, `${pkg.name} must stay private`);
   assert.equal(manifest.type, 'module', `${pkg.name} package type`);
   assert.deepEqual(manifest.exports, pkg.exports, `${pkg.name} exported interfaces`);
@@ -82,13 +81,15 @@ export function assertPackedManifest(pkg, manifest, sourceVersion) {
   ]) {
     assert.deepEqual(manifest[field], pkg[field], `${pkg.name} packed ${field}`);
   }
+  assert.deepEqual(manifest, pkg.source, `${pkg.name} packed manifest differs from source`);
 }
 
 function packageSources() {
   return packages.map((pkg) => {
-    const source = readJson(join(root, pkg.dir, 'package.json'));
+    const sourceBytes = readFileSync(join(root, pkg.dir, 'package.json'));
+    const source = JSON.parse(sourceBytes.toString('utf8'));
     const filename = `${pkg.name.slice(1).replace('/', '-')}-${source.version}.tgz`;
-    return { ...pkg, source, filename };
+    return { ...pkg, source, sourceBytes, filename };
   });
 }
 
@@ -150,9 +151,14 @@ export function readConsumerArtifacts(directory) {
       (file) => `package/${file}`,
     );
     assert.deepEqual(entries.sort(), expected.sort(), `${pkg.name} packed file set`);
-    const embedded = execFileSync('tar', ['-xOzf', '-', 'package/package.json'], tarOptions);
-    const manifest = JSON.parse(embedded);
-    assertPackedManifest(pkg, manifest, pkg.source.version);
+    const embedded = execFileSync('tar', ['-xOzf', '-', 'package/package.json'], { input: bytes });
+    const manifest = JSON.parse(embedded.toString('utf8'));
+    assertPackedManifest(pkg, manifest);
+    // pnpm 12.31.0 pack removes the final LF from each of the three retained manifests.
+    const { sourceBytes } = pkg;
+    const expectedManifest =
+      sourceBytes.at(-1) === 0x0a ? sourceBytes.subarray(0, -1) : sourceBytes;
+    assert.ok(embedded.equals(expectedManifest), `${pkg.name} packed manifest byte format`);
     for (const target of Object.values(manifest.exports)) {
       assert.ok(
         entries.includes(`package/${target.slice(2)}`),
@@ -173,7 +179,12 @@ export function packConsumerArtifacts(directory, pnpm) {
 
 export const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
-export function assertArtifactInputs({ name, dir, source, bytes }, inputs) {
+export function assertArtifactInputs({ name, dir, source, sourceBytes, bytes }, inputs) {
+  assert.equal(
+    sha256(sourceBytes),
+    inputs[join(dir, 'package.json')],
+    `Packed manifest source input mismatch for ${name}`,
+  );
   const members = [['LICENSE', 'LICENSE'], ...source.files.map((file) => [file, join(dir, file)])];
   for (const [member, input] of members) {
     const content = execFileSync('tar', ['-xOzf', '-', `package/${member}`], { input: bytes });

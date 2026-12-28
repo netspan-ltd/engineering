@@ -77,9 +77,7 @@ function checkNegativeControls(lock, approved, expected, artifact) {
 
   const shippedLink = structuredClone(artifact.manifest);
   shippedLink.dependencies = { ...shippedLink.dependencies, '@netspan/tsconfig': 'workspace:*' };
-  expect(() => assertPackedManifest(artifact, shippedLink, artifact.source.version)).toThrow(
-    /ships a workspace specifier/,
-  );
+  expect(() => assertPackedManifest(artifact, shippedLink)).toThrow(/ships a workspace specifier/);
 }
 
 function closureFixture() {
@@ -98,13 +96,13 @@ function closureFixture() {
     locals: { '@netspan/fixture': { file, version: '1.0.0', dependencies } },
   };
   const packages = {
-    'tool@1.0.0': { resolution },
+    'tool@1.0.0': { name: 'tool', version: '1.0.0', resolution },
     'helper@1.0.0': { resolution },
     'helper@2.0.0': { resolution },
     [nativeId]: { resolution, os: ['linux'], cpu: ['x64'], libc: ['musl'] },
   };
   const snapshots = {
-    'tool@1.0.0': { dependencies: { helper: '1.0.0' }, optionalDependencies },
+    'tool@1.0.0': { id: 'tool@1.0.0', dependencies: { helper: '1.0.0' }, optionalDependencies },
     'helper@1.0.0': { optionalDependencies: { ...optionalDependencies } },
     'helper@2.0.0': {},
     [nativeId]: { optional: true },
@@ -123,13 +121,185 @@ function closureFixture() {
         devDependencies: { ...tools, '@netspan/fixture': { specifier: file, version: file } },
       },
     },
-    packages: { ...packages, [localId]: { resolution: { ...resolution, tarball: file } } },
-    snapshots: { ...snapshots, [localId]: { dependencies } },
+    packages: {
+      ...packages,
+      [localId]: {
+        name: '@netspan/fixture',
+        version: '1.0.0',
+        resolution: { ...resolution, tarball: file },
+      },
+    },
+    snapshots: { ...snapshots, [localId]: { dependencies, id: file } },
   });
   return { approved, lock, expected, localId, nativeId };
 }
 
+it('accepts the root shorthand and each approved packed snapshot source encoding', () => {
+  const { lock, approved, expected, localId } = closureFixture();
+  lock.devDependencies = lock.importers['.'].devDependencies;
+  delete lock.importers;
+  delete lock.packages[localId].name;
+  delete lock.packages[localId].version;
+  expect(() => assertConsumerClosure(lock, approved, expected)).not.toThrow();
+  lock.snapshots[localId].id = localId;
+  expect(() => assertConsumerClosure(lock, approved, expected)).not.toThrow();
+  delete lock.snapshots[localId].id;
+  expect(() => assertConsumerClosure(lock, approved, expected)).not.toThrow();
+});
+
 it.each([
+  [
+    'a changed lockfile version',
+    ({ lock }) => {
+      lock.lockfileVersion = '8.0';
+    },
+    'Consumer lockfile version',
+  ],
+  [
+    'a changed autoInstallPeers value',
+    ({ lock }) => {
+      lock.settings.autoInstallPeers = false;
+    },
+    'Consumer lock settings',
+  ],
+  [
+    'a changed excludeLinksFromLockfile value',
+    ({ lock }) => {
+      lock.settings.excludeLinksFromLockfile = true;
+    },
+    'Consumer lock settings',
+  ],
+  [
+    'an extra setting alongside the approved setting values',
+    ({ lock }) => {
+      lock.settings.peersSuffixMaxLength = 10;
+    },
+    'Consumer lock settings',
+  ],
+  [
+    'a second importer alongside the unchanged root importer',
+    ({ lock }) => {
+      lock.importers.other = { devDependencies: lock.importers['.'].devDependencies };
+    },
+    'Expected only a single consumer importer',
+  ],
+  [
+    'duplicate importer forms with identical dependencies',
+    ({ lock }) => {
+      lock.devDependencies = lock.importers['.'].devDependencies;
+    },
+    'Duplicate consumer importer',
+  ],
+  [
+    'an omitted root tool whose resolution stays reachable',
+    ({ lock }) => {
+      delete lock.importers['.'].devDependencies.tool;
+    },
+    'Consumer root dependency names',
+  ],
+  [
+    'local importer metadata beyond the approved specifier and version',
+    ({ lock }) => {
+      lock.importers['.'].devDependencies['@netspan/fixture'].source = 'registry';
+    },
+    'Unexpected packed dependency source for @netspan/fixture',
+  ],
+  [
+    'a reachable resolution absent from the approved package records',
+    ({ approved }) => {
+      delete approved.packages['tool@1.0.0'];
+    },
+    'Unknown external resolution tool@1.0.0',
+  ],
+  [
+    'a registry resolution for a reachable @netspan package',
+    ({ lock, approved }) => {
+      const id = '@netspan/other@1.0.0';
+      for (const record of [lock, approved]) {
+        record.packages[id] = { resolution: record.packages['tool@1.0.0'].resolution };
+        record.snapshots[id] = {};
+        record.snapshots['tool@1.0.0'].dependencies['@netspan/other'] = '1.0.0';
+      }
+    },
+    'Unexpected registry source for local package @netspan/other@1.0.0',
+  ],
+  [
+    'a substituted external name with the original resolution and snapshot IDs',
+    ({ lock }) => {
+      lock.packages['tool@1.0.0'].name = 'substitute';
+    },
+    'Substituted external name for tool@1.0.0',
+  ],
+  [
+    'a substituted external version with the original resolution and snapshot IDs',
+    ({ lock }) => {
+      lock.packages['tool@1.0.0'].version = '2.0.0';
+    },
+    'Substituted external version for tool@1.0.0',
+  ],
+  [
+    'an explicit external tarball URL even when the approval fixture also lists it',
+    ({ lock, approved }) => {
+      const resolution = {
+        ...lock.packages['tool@1.0.0'].resolution,
+        tarball: 'https://example.invalid/tool.tgz',
+      };
+      lock.packages['tool@1.0.0'].resolution = resolution;
+      approved.packages['tool@1.0.0'].resolution = resolution;
+    },
+    'Unexpected resolution source for tool@1.0.0',
+  ],
+  [
+    'malformed external integrity even when it matches the approval fixture',
+    ({ lock, approved }) => {
+      const resolution = { integrity: 'sha512-invalid' };
+      lock.packages['tool@1.0.0'].resolution = resolution;
+      approved.packages['tool@1.0.0'].resolution = resolution;
+    },
+    'Missing or invalid integrity for tool@1.0.0',
+  ],
+  [
+    'a substituted local name with the original tarball and integrity',
+    ({ lock, localId }) => {
+      lock.packages[localId].name = '@netspan/substitute';
+    },
+    'Packed package name for @netspan/fixture',
+  ],
+  [
+    'a substituted local version with the original tarball and integrity',
+    ({ lock, localId }) => {
+      lock.packages[localId].version = '2.0.0';
+    },
+    'Packed package version for @netspan/fixture',
+  ],
+  [
+    'an extra local directory source alongside the approved tarball and integrity',
+    ({ lock, localId }) => {
+      lock.packages[localId].resolution.directory = '../substitute';
+    },
+    'Unexpected local resolution source for @netspan/fixture',
+  ],
+  [
+    'malformed local integrity for the approved tarball',
+    ({ lock, localId }) => {
+      lock.packages[localId].resolution.integrity = 'sha512-invalid';
+    },
+    'Missing or invalid tarball integrity for @netspan/fixture',
+  ],
+  [
+    'a substituted external snapshot source with all edges intact',
+    ({ lock }) => {
+      lock.snapshots['tool@1.0.0'].id = 'https://example.invalid/tool.tgz';
+    },
+    'Unexpected snapshot source for tool@1.0.0',
+  ],
+  [
+    'a substituted local snapshot source with the approved tarball resolution intact',
+    ({ lock, localId }) => {
+      lock.snapshots[localId].id = 'file:../other/netspan-fixture-1.0.0.tgz';
+    },
+    'Unexpected snapshot source for @netspan/fixture',
+  ],
   [
     'a substituted dependency edge to an otherwise approved and reachable version',
     ({ lock }) => {
