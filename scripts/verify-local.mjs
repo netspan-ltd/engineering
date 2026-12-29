@@ -1,4 +1,7 @@
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const operations = [
@@ -12,7 +15,7 @@ const operations = [
   'check:security:local',
 ];
 
-// Relay supplies the isolation boundary. Each package script keeps its own prerequisites.
+// The host supplies the isolation boundary. Each package script keeps its own prerequisites.
 if (process.argv.length !== 2) {
   console.error('Usage: node scripts/verify-local.mjs (no arguments)');
   process.exitCode = 1;
@@ -21,8 +24,20 @@ if (process.argv.length !== 2) {
   const failed = [];
   for (const operation of operations) {
     console.log(`[verify:local] RUN ${operation}`);
-    const { status, signal, error } = spawnSync('npm', ['--offline', 'run', operation], {
+    const args = ['--offline', 'run', operation];
+    if (operation === 'test' || operation === 'test:coverage') {
+      // Vitest's bundled config loader and disk caches write into node_modules by default.
+      args.push('--', '--configLoader=native', '--no-cache', '--no-fsModuleCache');
+    }
+    let env = process.env;
+    if (operation === 'test:coverage') {
+      const reports = mkdtempSync(join(tmpdir(), 'netspan-coverage-'));
+      env = { ...env, NETSPAN_COVERAGE_DIR: reports };
+      console.log(`[verify:local] Coverage reports directory ${reports}`);
+    }
+    const { status, signal, error } = spawnSync('npm', args, {
       cwd,
+      env,
       stdio: 'inherit',
     });
     if (status === 0) {

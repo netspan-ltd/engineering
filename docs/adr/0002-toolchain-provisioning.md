@@ -71,9 +71,11 @@ SHA-256-verified pnpm binary by absolute path with fixed arguments `install --ig
 dependency lifecycle scripts and pnpmfile hooks. With pnpm 12.31.0, `--ignore-scripts` also clears
 the otherwise fatal `ERR_PNPM_IGNORED_BUILDS` and overrides `dangerously-allow-all-builds=true`.
 
-The install child receives a temporary no-auth user npmrc containing only the public registry.
-The runner strips ambient npm and pnpm configuration variables except `PNPM_CONFIG_HOME` and
-sets `globalconfig=/dev/null`, `manage-package-manager-versions=false`, and `pm-on-fail=error`.
+The install child receives a temporary no-auth user npmrc containing only the public registry
+and an empty global npmrc in the same private directory. The runner strips ambient npm and pnpm
+configuration variables except `PNPM_CONFIG_HOME`. It points `NPM_CONFIG_GLOBALCONFIG` and
+`pnpm_config_globalconfig` at the empty file and sets `manage-package-manager-versions=false`
+and `pm-on-fail=error`.
 Ordinary installs retain HOME and the data and configuration homes. Absolute-path invocation
 avoids corepack and implicit package-manager switching. `install` can create or update a lockfile.
 `install:frozen` requires a matching existing lockfile.
@@ -92,11 +94,11 @@ isolated npm configuration. It checks the complete SHA-512 against the package-m
 document in `pnpm-lock.yaml` and checks the tarball manifest before atomically publishing
 `/absolute/approved-store/netspan-install-policy/pnpm-12.31.0.tgz` with mode `0444`.
 
-Outside Relay, set `NETSPAN_INSTALL_POLICY_STORE` to that store when invoking `verify:install-policy`.
-The default store root is `<NETSPAN_TOOLCHAIN_DIR>/install-policy-store`, using the normal
-toolchain directory resolution. In the qualified Relay profile, the copied enrollment store is
-mounted read-only at `/store` during candidate verification. Provision the same subtree in the
-directory supplied as `cache.store` and include it in the approved store inventory digest.
+Set `NETSPAN_INSTALL_POLICY_STORE` to that store when invoking `verify:install-policy`. The target
+offline isolation contract for Relay uses read-only provisioned inputs, a read-only candidate,
+fresh credential-free HOME, explicit writable scratch and disabled networking. Include the wrapper
+subtree and the consumer provisioning manifest in the approved input inventory. See the
+[offline prerequisites](../../README.md#offline-prerequisites).
 
 The verifier rechecks the archive against the tracked lock before preparing any fixtures. Each fixture
 imports authenticated bytes into a private pnpm store under its own HOME. The pinned native binary
@@ -104,8 +106,8 @@ resolves the package-manager graph offline from version-specific scratch metadat
 verified manifest, the locked resolutions and the recorded publication times. Install outputs and
 cache writes go to the fixture workspace and private HOME. The suite checks the generated
 package-manager lock against the approved graph and runs the missing-lock and frozen-lock controls
-through the normal Engineering runner. Candidate verification runs with network access disabled by
-the host or Relay isolation profile.
+through the normal Engineering runner. The host supplies network isolation during candidate
+verification.
 
 ## Development pins versus published consumer ranges, and reproducibility scope (B05)
 

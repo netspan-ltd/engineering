@@ -33,15 +33,10 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const toolchainDir = resolveToolchainDir();
 assertPackageManagerIdentity();
 const binary = getVerifiedPnpm(toolchainDir);
-// CRG-27 clears the environment and exposes its approved enrollment store here.
-const storeRoot =
-  root === '/candidate' && toolchainDir === '/toolchain'
-    ? '/store'
-    : resolve(
-        process.env.NETSPAN_INSTALL_POLICY_STORE ?? join(toolchainDir, 'install-policy-store'),
-      );
+const storeRoot = process.env.NETSPAN_INSTALL_POLICY_STORE;
+assert.ok(storeRoot, 'Set NETSPAN_INSTALL_POLICY_STORE to the provisioned install-policy store');
 const pin = readWrapperPin(root);
-const archivePath = wrapperArchivePath(storeRoot, pin);
+const archivePath = wrapperArchivePath(resolve(storeRoot), pin);
 const wrapper = readVerifiedWrapper(archivePath, pin);
 const provisionedEntries = readdirSync(dirname(archivePath)).sort();
 const cache = join(homedir(), '.cache');
@@ -140,6 +135,7 @@ const fixture = (name, withDependency = false, { sourceEnv = process.env, seed =
   }
   writeFileSync(join(dir, 'package.json'), JSON.stringify(manifest, null, 2));
   const home = join(temp, `${name}-home`);
+  const globalConfig = join(home, 'global.npmrc');
   const env = {
     PATH: sourceEnv.PATH,
     HOME: home,
@@ -150,8 +146,8 @@ const fixture = (name, withDependency = false, { sourceEnv = process.env, seed =
     PNPM_CONFIG_HOME: join(home, 'pnpm-config'),
     NETSPAN_TOOLCHAIN_DIR: toolchainDir,
     NPM_CONFIG_USERCONFIG: join(home, 'user.npmrc'),
-    NPM_CONFIG_GLOBALCONFIG: join(home, 'global.npmrc'),
-    pnpm_config_globalconfig: '/dev/null',
+    NPM_CONFIG_GLOBALCONFIG: globalConfig,
+    pnpm_config_globalconfig: globalConfig,
     pnpm_config_manage_package_manager_versions: 'false',
     pnpm_config_pm_on_fail: 'error',
   };
@@ -177,10 +173,10 @@ const fixture = (name, withDependency = false, { sourceEnv = process.env, seed =
   if (seed) seedOfflineStore(home, env, storeDir);
   return { dir, home, env };
 };
-const runner = (fixtureRepo, operation) =>
+const runner = (fixtureRepo, operation, env = fixtureRepo.env) =>
   run(process.execPath, [join(fixtureRepo.dir, 'scripts/toolchain.mjs'), operation], {
     cwd: fixtureRepo.dir,
-    env: fixtureRepo.env,
+    env,
   });
 function assertWrapperLock(dir) {
   const [actual] = readLockDocuments(join(dir, 'pnpm-lock.yaml'));
@@ -318,8 +314,11 @@ try {
   const hostileHome = join(temp, 'hostile-home');
   mkdirSync(hostileHome);
   const hostileConfig = join(hostileHome, '.npmrc');
-  writeFileSync(hostileConfig, 'registry=http://127.0.0.1:1/\n//127.0.0.1:1/:_authToken=fake\n');
-  writeFileSync(join(hostileHome, 'config.yaml'), 'offline: false\nstoreDir: /dev/null\n');
+  const hostileGlobal = join(hostileHome, 'global.npmrc');
+  const hostileRegistry = 'http://127.0.0.1:1/';
+  writeFileSync(hostileConfig, `registry=${hostileRegistry}\n//127.0.0.1:1/:_authToken=fake\n`);
+  writeFileSync(hostileGlobal, `registry=${hostileRegistry}\nlockfile-only=true\n`);
+  writeFileSync(join(hostileHome, 'config.yaml'), 'minimumReleaseAge: 98765\n');
   const sourceEnv = {
     HOME: hostileHome,
     XDG_CONFIG_HOME: hostileHome,
@@ -327,7 +326,8 @@ try {
     XDG_DATA_HOME: hostileHome,
     PNPM_HOME: hostileHome,
     PNPM_CONFIG_HOME: hostileHome,
-    NPM_CONFIG_GLOBALCONFIG: hostileConfig,
+    NPM_CONFIG_GLOBALCONFIG: hostileGlobal,
+    pnpm_config_globalconfig: hostileGlobal,
     NPM_CONFIG_USERCONFIG: hostileConfig,
     NPM_TOKEN: 'fake',
     NODE_AUTH_TOKEN: 'fake',
@@ -335,16 +335,79 @@ try {
     pnpm_config_offline: 'false',
     PATH: process.env.PATH,
   };
-  const isolated = fixture('isolated', false, { sourceEnv });
-  for (const key of ['NPM_TOKEN', 'NODE_AUTH_TOKEN', 'NODE_OPTIONS', 'pnpm_config_offline'])
-    assert.equal(Object.hasOwn(isolated.env, key), false, `fixture inherited ${key}`);
-  success(runner(isolated, 'install'), 'install with hostile host configuration');
+  const isolated = fixture('isolated', true, { sourceEnv });
+  // Establish that pnpm sees the hostile settings when given the inherited environment.
+  const config = (key, env, cwd = isolated.home) => {
+    const report = run(binary, ['config', 'get', key], { cwd, env });
+    success(report, `read effective pnpm ${key}`);
+    return report.stdout.trim();
+  };
+  const hostileProbe = { ...sourceEnv, pnpm_config_pm_on_fail: 'error' };
+  delete hostileProbe.NODE_OPTIONS;
+  assert.equal(config('minimumReleaseAge', hostileProbe), '98765');
+  assert.equal(config('registry', hostileProbe), hostileRegistry);
+  // Select the hostile global file explicitly through pnpm's npmrc reader.
+  assert.equal(
+    config('registry', { ...isolated.env, NPM_CONFIG_USERCONFIG: hostileGlobal }),
+    hostileRegistry,
+    'direct pnpm did not read the explicitly selected hostile global npmrc',
+  );
+  assert.notEqual(config('minimumReleaseAge', isolated.env), '98765');
+  assert.equal(config('registry', isolated.env), 'https://registry.npmjs.org/');
+
+  const inherited = run(
+    process.execPath,
+    [
+      '-p',
+      'JSON.stringify([process.env.HOME, process.env.NPM_TOKEN, process.env.NODE_AUTH_TOKEN])',
+    ],
+    { cwd: isolated.dir, env: isolated.env },
+  );
+  success(inherited, 'spawn with isolated fixture environment');
+  assert.deepEqual(JSON.parse(inherited.stdout), [isolated.home, null, null]);
+
+  // Give both installs the same hostile config paths to exercise the runner's isolation.
+  const hostileInstallEnv = {
+    ...isolated.env,
+    NPM_CONFIG_USERCONFIG: hostileConfig,
+    NPM_CONFIG_GLOBALCONFIG: hostileGlobal,
+    pnpm_config_globalconfig: hostileGlobal,
+    pnpm_config_lockfile_only: 'true',
+  };
+  assert.equal(
+    config('registry', hostileInstallEnv, isolated.dir),
+    hostileRegistry,
+    'direct pnpm did not read the hostile user npmrc in the install fixture',
+  );
+  result = run(binary, ['install', '--ignore-scripts', '--ignore-pnpmfile'], {
+    cwd: isolated.dir,
+    env: hostileInstallEnv,
+  });
+  assert.notEqual(result.status, 0, 'direct install accepted the hostile registry');
+  assert.match(
+    `${result.stderr}\n${result.stdout}`,
+    /ERR_PNPM_BAD_CONFIG_DEP|ERR_PNPM_NO_OFFLINE_META/,
+    'direct install did not fail on offline resolution at the hostile registry',
+  );
+  assert.equal(
+    existsSync(join(isolated.dir, 'pnpm-lock.yaml')),
+    false,
+    'direct install with hostile configuration created a lock',
+  );
+  success(
+    runner(isolated, 'install', hostileInstallEnv),
+    'install with hostile inherited npm configuration',
+  );
   assertWrapperLock(isolated.dir);
+  assert.ok(
+    existsSync(join(isolated.dir, 'node_modules', 'dep-a', 'package.json')),
+    'hostile install configuration prevented the actual install',
+  );
 
   let configPath;
   const hostile = {
-    ...fake.env,
-    npm_config_userconfig: '/hostile',
+    ...hostileInstallEnv,
+    npm_config_userconfig: hostileConfig,
     PNPM_CONFIG_BAD: 'bad',
     PnPm_CoNfIg_other: 'bad',
   };
@@ -371,6 +434,7 @@ try {
         configKeys,
         [
           'NPM_CONFIG_USERCONFIG',
+          'NPM_CONFIG_GLOBALCONFIG',
           'PNPM_CONFIG_HOME',
           'pnpm_config_globalconfig',
           'pnpm_config_manage_package_manager_versions',
@@ -378,7 +442,16 @@ try {
         ].sort(),
         'ambient configuration was not stripped',
       );
-      assert.equal(options.env.pnpm_config_globalconfig, '/dev/null');
+      const globalConfig = options.env.NPM_CONFIG_GLOBALCONFIG;
+      assert.equal(dirname(globalConfig), dirname(configPath));
+      assert.equal(options.env.pnpm_config_globalconfig, globalConfig);
+      assert.equal(
+        readFileSync(globalConfig, 'utf8'),
+        '',
+        'spawn must use the isolated empty global npmrc',
+      );
+      assert.equal(config('registry', options.env), 'https://registry.npmjs.org/');
+      assert.notEqual(config('lockfile-only', options.env), 'true');
       assert.equal(options.env.pnpm_config_manage_package_manager_versions, 'false');
       assert.equal(options.env.pnpm_config_pm_on_fail, 'error');
       for (const key of ['PATH', 'HOME', 'XDG_DATA_HOME', 'XDG_CONFIG_HOME', 'PNPM_CONFIG_HOME'])

@@ -24,6 +24,48 @@ The current [external consumer verification](tests/consumer/outside-workspace.te
 actual distributable artifacts, installs them outside the workspace and runs the configuration
 example below before publication.
 
+## Candidate verification
+
+`pnpm run verify:foundation` is the repository gate and includes the full `check:security` command.
+`check:security:local` checks the installed dependency licences and scans tracked files for secrets.
+`check:security:audit` runs the registry advisory audit and requires registry access. The full
+security command requires both operations to pass. High or critical advisories and unavailable or
+invalid audit results fail the audit gate.
+
+`npm run verify:local` runs the offline-capable checks for a single candidate. It runs
+`verify:toolchain`, `typecheck`, `lint`, `format:check`, `test`, `test:coverage`,
+`verify:install-policy` and `check:security:local`. A successful offline run leaves
+`check:security:audit` as a separate required gate. Record that result for the same candidate in a
+network-enabled verification environment. Candidate acceptance remains subject to the repository
+gate, independent review and any applicable private provenance checks.
+
+### Offline prerequisites
+
+On a trusted provisioning host with registry access, bootstrap the pinned toolchain and install
+the candidate's workspace dependencies from its frozen lock. Run these commands from that same
+candidate with separate provisioning destinations outside the worktree. The consumer destination
+must be new.
+
+```sh
+node scripts/provision-pnpm.mjs --install-policy-store "$install_policy_store"
+node scripts/provision-pnpm.mjs --consumer-provision-dir "$consumer_provision_dir"
+```
+
+Use a sandbox with networking disabled, a read-only Git checkout with its frozen dependencies
+installed, and the provisioned Node/npm and native pnpm. Make the checkout's Git metadata available
+for tracked-file checks. Mount both provisioned inputs read-only. Give the run a fresh,
+credential-free writable `HOME` outside the system temporary directory and a writable `TMPDIR`.
+Pass the provisioned paths as `NETSPAN_TOOLCHAIN_DIR`, `NETSPAN_INSTALL_POLICY_STORE` and
+`NETSPAN_CONSUMER_PROVISION_DIR`.
+
+The consumer provisioner records hashes for the pnpm store and registry metadata used by the
+approved outside-workspace install. Include its `manifest.json` in the trusted provisioning
+evidence. Verification checks those inputs as it copies them to scratch and uses the candidate's
+approved lock to validate the resolved consumer closure before the offline frozen install. The
+test then runs ESLint, Prettier and TypeScript against the example below. `verify:local` writes
+coverage reports to a fresh directory under `TMPDIR` and prints its path. For a standalone
+`test:coverage` run, `NETSPAN_COVERAGE_DIR` overrides the default `coverage/` destination.
+
 ## Node consumer example
 
 The four files below show how a Node consumer configures and uses the packages. To run the example

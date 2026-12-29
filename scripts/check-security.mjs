@@ -227,16 +227,16 @@ export function checkRegistryAudit(
   return invalidOutput;
 }
 
-function reportRegistryAudit() {
-  const result = checkRegistryAudit();
+function reportRegistryAudit(runAudit) {
+  const result = checkRegistryAudit(runAudit);
   if (result.ok) console.log('audit: no high/critical advisories');
   else console.error(result.reason);
   return result.ok;
 }
 
-export function main() {
-  const localPassed = checkLocalSecurity();
-  const auditPassed = reportRegistryAudit();
+export function main({ local = checkLocalSecurity, runAudit } = {}) {
+  const localPassed = local();
+  const auditPassed = reportRegistryAudit(runAudit);
   if (!localPassed || !auditPassed) process.exitCode = 1;
 }
 

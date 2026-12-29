@@ -15,6 +15,7 @@ import {
 import { networkInterfaces, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { stripVTControlCharacters } from 'node:util';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const operations = [
@@ -119,16 +120,18 @@ function runControl(control) {
       .every(({ internal }) => internal),
     'Run the evidence controls in a network-disabled environment',
   );
-  const env = {
-    PATH: process.env.PATH,
-    HOME: process.env.HOME,
-    NETSPAN_TOOLCHAIN_DIR: process.env.NETSPAN_TOOLCHAIN_DIR,
-    NETSPAN_INSTALL_POLICY_STORE: process.env.NETSPAN_INSTALL_POLICY_STORE,
-  };
-  assert.ok(env.PATH && env.HOME && env.NETSPAN_TOOLCHAIN_DIR, 'Use the provisioned test home');
   const directory = mkdtempSync(join(tmpdir(), 'verify-local-control-'));
   const log = join(directory, 'output');
   try {
+    const env = {
+      PATH: process.env.PATH,
+      HOME: process.env.HOME,
+      TMPDIR: directory,
+      NETSPAN_TOOLCHAIN_DIR: process.env.NETSPAN_TOOLCHAIN_DIR,
+      NETSPAN_INSTALL_POLICY_STORE: process.env.NETSPAN_INSTALL_POLICY_STORE,
+      NETSPAN_CONSUMER_PROVISION_DIR: process.env.NETSPAN_CONSUMER_PROVISION_DIR,
+    };
+    assert.ok(env.PATH && env.HOME && env.NETSPAN_TOOLCHAIN_DIR, 'Use the provisioned test home');
     const fd = openSync(log, 'wx');
     let result;
     try {
@@ -138,7 +141,7 @@ function runControl(control) {
     } finally {
       closeSync(fd);
     }
-    const output = readFileSync(log, 'utf8');
+    const output = stripVTControlCharacters(readFileSync(log, 'utf8'));
     console.log(output.trimEnd());
     if (result.error) throw result.error;
     assert.equal(result.signal, null);
@@ -170,15 +173,15 @@ function runControl(control) {
 }
 
 // Native evidence entry point. Use a disposable, fully tracked candidate checkout in a
-// credential-free Linux runner. Provision Node/npm, pnpm, the frozen store and any required
-// consumer registry metadata with a dedicated HOME outside /tmp. Provision the wrapper with
-// node scripts/provision-pnpm.mjs --install-policy-store "$verify_toolchain/install-policy-store".
+// credential-free Linux runner with a HOME outside /tmp. See the offline prerequisites in README.md.
 //
 // (
 //   status=0
 //   for control in clean type lint format test licence secret toolchain; do
 //     unshare --user --map-root-user --net -- env -i PATH="$PATH" HOME="$verify_home" \
-//       NETSPAN_TOOLCHAIN_DIR="$verify_toolchain" node tests/contract/verify-local.test.mjs "$control" || status=1
+//       NETSPAN_TOOLCHAIN_DIR="$verify_toolchain" NETSPAN_INSTALL_POLICY_STORE="$verify_policy_store" \
+//       NETSPAN_CONSUMER_PROVISION_DIR="$verify_consumer" \
+//       node tests/contract/verify-local.test.mjs "$control" || status=1
 //   done
 //   exit "$status"
 // )
@@ -188,6 +191,66 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   runControl(controls[control]);
 } else {
   const { expect, it } = await import('vitest');
+
+  function withOfflineRunner(failingOperation, check) {
+    const directory = mkdtempSync(join(tmpdir(), 'verify-local-runner-'));
+    try {
+      writeFileSync(
+        join(directory, 'npm'),
+        [
+          '#!/bin/sh',
+          'printf "npm %s\\n" "$*"',
+          'if [ "$3" = test:coverage ]; then',
+          '  [ -d "$NETSPAN_COVERAGE_DIR" ] || exit 91',
+          '  printf "reports %s\\n" "$NETSPAN_COVERAGE_DIR"',
+          'elif [ -n "$NETSPAN_COVERAGE_DIR" ]; then',
+          '  exit 92',
+          'fi',
+          '[ "$3" != "$NETSPAN_TEST_FAILURE" ] || exit 23',
+          '',
+        ].join('\n'),
+        { mode: 0o700 },
+      );
+      const result = spawnSync(process.execPath, [join(root, 'scripts/verify-local.mjs')], {
+        cwd: root,
+        encoding: 'utf8',
+        env: { PATH: directory, TMPDIR: directory, NETSPAN_TEST_FAILURE: failingOperation },
+      });
+      expect(result.error).toBeUndefined();
+      expect(result.signal).toBeNull();
+      check(result, directory);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  }
+
+  it('executes every approved operation in order, including the local security check', () => {
+    withOfflineRunner('', ({ status, stdout, stderr }, directory) => {
+      expect(status, stderr).toBe(0);
+      const calls = [...stdout.matchAll(/^npm (.*)$/gm)].map((match) => match[1]);
+      expect(calls).toEqual(
+        operations.map((operation) => {
+          const args = `--offline run ${operation}`;
+          return operation === 'test' || operation === 'test:coverage'
+            ? `${args} -- --configLoader=native --no-cache --no-fsModuleCache`
+            : args;
+        }),
+      );
+      const reports = stdout.match(/^reports (.+)$/m)?.[1];
+      expect(reports).toBeDefined();
+      expect(dirname(reports)).toBe(directory);
+      expect(existsSync(reports)).toBe(true);
+    });
+  });
+
+  it('exits non-zero when coverage fails and still runs the remaining operations', () => {
+    withOfflineRunner('test:coverage', ({ status, stdout, stderr }) => {
+      expect(status).toBe(1);
+      expect(stdout).toContain('[verify:local] FAIL test:coverage (exit 23)');
+      expect(stdout).toContain('npm --offline run check:security:local');
+      expect(stderr).toContain('[verify:local] Failed operations: test:coverage');
+    });
+  });
 
   it('rejects extra arguments before starting any verification operation', () => {
     const { status, stdout, stderr, error } = spawnSync(

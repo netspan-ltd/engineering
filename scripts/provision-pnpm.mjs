@@ -6,6 +6,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   renameSync,
@@ -131,6 +132,41 @@ async function provisionInstallPolicyWrapper(store) {
   }
 }
 
+async function provisionConsumer(directory) {
+  assertPackageManagerIdentity();
+  const { controlledPnpm, withConsumerTemp } = await import('./lib/consumer-artifacts.mjs');
+  const { installConsumer, prepareConsumer, resolveConsumerLock } =
+    await import('./lib/consumer-install.mjs');
+  const { assertConsumerClosure } = await import('./lib/consumer-lock.mjs');
+  const { sealConsumerProvision } = await import('./lib/consumer-provision.mjs');
+
+  const target = resolve(directory);
+  if (existsSync(target)) throw new Error(`Consumer provisioning target already exists: ${target}`);
+  mkdirSync(dirname(target), { recursive: true });
+  const stage = mkdtempSync(join(dirname(target), '.consumer-provision-'));
+  try {
+    withConsumerTemp((temp) => {
+      const { pnpm } = controlledPnpm(temp, { populate: stage });
+      const consumer = prepareConsumer(temp, pnpm);
+      const { lock, bytes } = resolveConsumerLock(pnpm, consumer, { populate: true });
+      assertConsumerClosure(lock, consumer.approved, consumer.expected);
+      installConsumer(pnpm, consumer, bytes, { offline: false });
+    });
+    sealConsumerProvision(stage, root);
+    renameSync(stage, target);
+    return target;
+  } finally {
+    if (existsSync(stage)) {
+      // A failure during sealing or publishing can leave some directories read-only.
+      chmodSync(stage, 0o700);
+      for (const entry of readdirSync(stage, { recursive: true, withFileTypes: true })) {
+        if (entry.isDirectory()) chmodSync(join(entry.parentPath, entry.name), 0o700);
+      }
+      rmSync(stage, { recursive: true, force: true });
+    }
+  }
+}
+
 try {
   if (
     process.argv[1] &&
@@ -141,20 +177,23 @@ try {
       args.length &&
       (args.length !== 2 ||
         !args[1] ||
-        !['--source-binary', '--source-tarball', '--install-policy-store'].includes(args[0]))
+        ![
+          '--source-binary',
+          '--source-tarball',
+          '--install-policy-store',
+          '--consumer-provision-dir',
+        ].includes(args[0]))
     )
       throw new Error(
-        'Usage: provision-pnpm.mjs [--source-binary path | --source-tarball path | --install-policy-store dir]',
+        'Usage: provision-pnpm.mjs [--source-binary path | --source-tarball path | --install-policy-store dir | --consumer-provision-dir dir]',
       );
-    console.log(
-      args[0] === '--install-policy-store'
-        ? await provisionInstallPolicyWrapper(args[1])
-        : provisionPnpm(
-            args.length
-              ? { [args[0] === '--source-binary' ? 'sourceBinary' : 'sourceTarball']: args[1] }
-              : {},
-          ),
-    );
+    if (args[0] === '--consumer-provision-dir') console.log(await provisionConsumer(args[1]));
+    else if (args[0] === '--install-policy-store') {
+      console.log(await provisionInstallPolicyWrapper(args[1]));
+    } else {
+      const source = args[0] === '--source-binary' ? 'sourceBinary' : 'sourceTarball';
+      console.log(provisionPnpm(args.length ? { [source]: args[1] } : {}));
+    }
   }
 } catch (error) {
   console.error(`pnpm provisioning failed: ${error.message}`);
