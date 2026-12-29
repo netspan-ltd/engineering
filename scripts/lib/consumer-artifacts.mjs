@@ -120,10 +120,12 @@ export function withConsumerTemp(action) {
 }
 
 export function controlledPnpm(temp, { populate } = {}) {
+  const provision = populate === undefined ? process.env.NETSPAN_CONSUMER_PROVISION_DIR : undefined;
+  if (process.env.npm_config_offline === 'true' && populate === undefined && !provision)
+    throw new Error('Offline consumer verification requires NETSPAN_CONSUMER_PROVISION_DIR');
   const binary = getVerifiedPnpm();
   const config = join(temp, 'noauth.npmrc');
   writeFileSync(config, `registry=${registry}\n`, { mode: 0o600 });
-  const provision = populate === undefined ? process.env.NETSPAN_CONSUMER_PROVISION_DIR : undefined;
   const offline = provision !== undefined;
   const isolated = offline || populate !== undefined;
   const env = isolated

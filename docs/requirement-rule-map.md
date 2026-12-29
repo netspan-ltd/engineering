@@ -33,8 +33,8 @@ requirement tests above.
 
 The coverage command runs the contract tests and instruments the snapshot gate's extraction,
 comparison and classification logic. Effective-configuration extraction reads configuration
-from disk. The three consumer modules below support real `pnpm pack` and install operations and
-child-process provenance verification, which fall outside that scope. The full
+from disk. The four consumer modules support real `pnpm pack` and install operations. Those
+operations and child-process provenance verification fall outside that scope. The full
 `verify:foundation` suite exercises their behaviour through outside-workspace install and
 provenance fixtures.
 
@@ -46,6 +46,10 @@ provenance fixtures.
   rejection and source member hashing with deliberately altered archives.
   [Outside-workspace tests](../tests/consumer/outside-workspace.test.mjs),
   [provenance fixtures](../tests/consumer/verify-provenance.test.mjs)
+- [consumer-install.mjs](../scripts/lib/consumer-install.mjs) resolves and installs the approved
+  consumer closure. [Outside-workspace tests](../tests/consumer/outside-workspace.test.mjs)
+- [consumer-provision.mjs](../scripts/lib/consumer-provision.mjs) seals and validates the cache and
+  store used by the offline install. [Provision tests](../tests/consumer/consumer-provision.test.mjs)
 - [verify-provenance.mjs](../scripts/verify-provenance.mjs) runs as a child process. Its fixtures
   assert exit status and diagnostics for valid, malformed and stale records, altered or absent
   retained archives, and archives whose recorded digests match but whose contents differ from

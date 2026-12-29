@@ -60,11 +60,20 @@ Pass the provisioned paths as `NETSPAN_TOOLCHAIN_DIR`, `NETSPAN_INSTALL_POLICY_S
 
 The consumer provisioner records hashes for the pnpm store and registry metadata used by the
 approved outside-workspace install. Include its `manifest.json` in the trusted provisioning
-evidence. Verification checks those inputs as it copies them to scratch and uses the candidate's
-approved lock to validate the resolved consumer closure before the offline frozen install. The
-test then runs ESLint, Prettier and TypeScript against the example below. `verify:local` writes
-coverage reports to a fresh directory under `TMPDIR` and prints its path. For a standalone
-`test:coverage` run, `NETSPAN_COVERAGE_DIR` overrides the default `coverage/` destination.
+evidence. On the provisioning host, record the SHA-256 with
+`sha256sum "$consumer_provision_dir/manifest.json"` and pass that digest to the sandbox as
+`NETSPAN_CONSUMER_PROVISION_MANIFEST_SHA256`. Verification checks those inputs as it copies them
+to scratch and uses the candidate's approved lock to validate the resolved consumer closure before
+the offline frozen install. Offline consumer verification replays the provisioning host's recorded
+`minimumReleaseAge` and `trustPolicy` verdict via `cache/lockfile-verified.jsonl`. That verdict is
+recomputed on the provisioning host with registry access. Registry audit and applicable provenance
+checks remain the authoritative verification gates for advisory and provenance results.
+
+The consumer test then runs ESLint, Prettier and TypeScript against the example below.
+`verify:local` writes coverage reports to a fresh directory under `TMPDIR` and prints its path.
+For a standalone `test:coverage` run, `NETSPAN_COVERAGE_DIR` overrides the default `coverage/`
+destination. When setting it manually, use a dedicated, empty directory because Vitest clears the
+reports directory before writing.
 
 ## Node consumer example
 

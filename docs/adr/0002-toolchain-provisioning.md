@@ -109,6 +109,13 @@ package-manager lock against the approved graph and runs the missing-lock and fr
 through the normal Engineering runner. The host supplies network isolation during candidate
 verification.
 
+Offline consumer verification replays the provisioning host's recorded `minimumReleaseAge` and
+`trustPolicy` verdict from the provisioned `cache/lockfile-verified.jsonl`. The policy verdict is
+computed with registry access on the provisioning host. Record the SHA-256 of `manifest.json`
+there and supply it to the sandbox as `NETSPAN_CONSUMER_PROVISION_MANIFEST_SHA256` to verify
+the provision against the host evidence. The networked registry audit and applicable provenance
+checks remain authoritative for advisory and provenance verification.
+
 ## Development pins versus published consumer ranges, and reproducibility scope (B05)
 
 The pins above — `engines.node` 26.15.1 (exact), the `packageManager` pnpm 12.31.0 identity, and the

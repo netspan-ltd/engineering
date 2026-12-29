@@ -130,6 +130,8 @@ function runControl(control) {
       NETSPAN_TOOLCHAIN_DIR: process.env.NETSPAN_TOOLCHAIN_DIR,
       NETSPAN_INSTALL_POLICY_STORE: process.env.NETSPAN_INSTALL_POLICY_STORE,
       NETSPAN_CONSUMER_PROVISION_DIR: process.env.NETSPAN_CONSUMER_PROVISION_DIR,
+      NETSPAN_CONSUMER_PROVISION_MANIFEST_SHA256:
+        process.env.NETSPAN_CONSUMER_PROVISION_MANIFEST_SHA256,
     };
     assert.ok(env.PATH && env.HOME && env.NETSPAN_TOOLCHAIN_DIR, 'Use the provisioned test home');
     const fd = openSync(log, 'wx');
@@ -181,6 +183,7 @@ function runControl(control) {
 //     unshare --user --map-root-user --net -- env -i PATH="$PATH" HOME="$verify_home" \
 //       NETSPAN_TOOLCHAIN_DIR="$verify_toolchain" NETSPAN_INSTALL_POLICY_STORE="$verify_policy_store" \
 //       NETSPAN_CONSUMER_PROVISION_DIR="$verify_consumer" \
+//       NETSPAN_CONSUMER_PROVISION_MANIFEST_SHA256="$verify_consumer_sha256" \
 //       node tests/contract/verify-local.test.mjs "$control" || status=1
 //   done
 //   exit "$status"
@@ -192,29 +195,38 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 } else {
   const { expect, it } = await import('vitest');
 
-  function withOfflineRunner(failingOperation, check) {
+  function withOfflineRunner({ failingOperation = '', failure = 'exit' } = {}, check) {
     const directory = mkdtempSync(join(tmpdir(), 'verify-local-runner-'));
     try {
-      writeFileSync(
-        join(directory, 'npm'),
-        [
-          '#!/bin/sh',
-          'printf "npm %s\\n" "$*"',
-          'if [ "$3" = test:coverage ]; then',
-          '  [ -d "$NETSPAN_COVERAGE_DIR" ] || exit 91',
-          '  printf "reports %s\\n" "$NETSPAN_COVERAGE_DIR"',
-          'elif [ -n "$NETSPAN_COVERAGE_DIR" ]; then',
-          '  exit 92',
-          'fi',
-          '[ "$3" != "$NETSPAN_TEST_FAILURE" ] || exit 23',
-          '',
-        ].join('\n'),
-        { mode: 0o700 },
-      );
+      if (failure !== 'spawn')
+        writeFileSync(
+          join(directory, 'npm'),
+          [
+            '#!/bin/sh',
+            'printf "npm %s\\n" "$*"',
+            'if [ "$3" = test:coverage ]; then',
+            '  [ -d "$NETSPAN_COVERAGE_DIR" ] || exit 91',
+            '  printf "reports %s\\n" "$NETSPAN_COVERAGE_DIR"',
+            'elif [ -n "$NETSPAN_COVERAGE_DIR" ]; then',
+            '  exit 92',
+            'fi',
+            'if [ "$3" = "$NETSPAN_TEST_FAILURE" ]; then',
+            '  [ "$NETSPAN_TEST_FAILURE_MODE" != signal ] || kill -TERM "$$"',
+            '  exit 23',
+            'fi',
+            '',
+          ].join('\n'),
+          { mode: 0o700 },
+        );
       const result = spawnSync(process.execPath, [join(root, 'scripts/verify-local.mjs')], {
         cwd: root,
         encoding: 'utf8',
-        env: { PATH: directory, TMPDIR: directory, NETSPAN_TEST_FAILURE: failingOperation },
+        env: {
+          PATH: directory,
+          TMPDIR: directory,
+          NETSPAN_TEST_FAILURE: failingOperation,
+          NETSPAN_TEST_FAILURE_MODE: failure,
+        },
       });
       expect(result.error).toBeUndefined();
       expect(result.signal).toBeNull();
@@ -225,7 +237,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
 
   it('executes every approved operation in order, including the local security check', () => {
-    withOfflineRunner('', ({ status, stdout, stderr }, directory) => {
+    withOfflineRunner({}, ({ status, stdout, stderr }, directory) => {
       expect(status, stderr).toBe(0);
       const calls = [...stdout.matchAll(/^npm (.*)$/gm)].map((match) => match[1]);
       expect(calls).toEqual(
@@ -243,12 +255,37 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     });
   });
 
-  it('exits non-zero when coverage fails and still runs the remaining operations', () => {
-    withOfflineRunner('test:coverage', ({ status, stdout, stderr }) => {
+  it.each(operations)(
+    'reports a non-zero exit from %s and still runs all operations',
+    (operation) => {
+      withOfflineRunner({ failingOperation: operation }, ({ status, stdout, stderr }) => {
+        expect(status).toBe(1);
+        expect(stdout).toContain(`[verify:local] FAIL ${operation} (exit 23)`);
+        expect(
+          [...stdout.matchAll(/^npm --offline run ([\w:-]+)/gm)].map((match) => match[1]),
+        ).toEqual(operations);
+        expect(stderr.trim()).toBe(`[verify:local] Failed operations: ${operation}`);
+      });
+    },
+  );
+
+  it.each(operations)('fails when %s terminates by signal', (operation) => {
+    withOfflineRunner(
+      { failingOperation: operation, failure: 'signal' },
+      ({ status, stdout, stderr }) => {
+        expect(status).toBe(1);
+        expect(stdout).toContain(`[verify:local] FAIL ${operation} (SIGTERM)`);
+        expect(stderr.trim()).toBe(`[verify:local] Failed operations: ${operation}`);
+      },
+    );
+  });
+
+  it('reports a spawn error as failure for every operation', () => {
+    withOfflineRunner({ failure: 'spawn' }, ({ status, stdout, stderr }) => {
       expect(status).toBe(1);
-      expect(stdout).toContain('[verify:local] FAIL test:coverage (exit 23)');
-      expect(stdout).toContain('npm --offline run check:security:local');
-      expect(stderr).toContain('[verify:local] Failed operations: test:coverage');
+      for (const operation of operations)
+        expect(stdout).toContain(`[verify:local] FAIL ${operation} (spawnSync npm ENOENT)`);
+      expect(stderr.trim()).toBe(`[verify:local] Failed operations: ${operations.join(', ')}`);
     });
   });
 

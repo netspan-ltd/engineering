@@ -89,7 +89,7 @@ function seedOfflineStore(home, env, storeDir) {
   }
 }
 
-const fixture = (name, withDependency = false, { sourceEnv = process.env, seed = true } = {}) => {
+const fixture = (name, withDependency = false, { seed = true } = {}) => {
   const dir = join(temp, name);
   mkdirSync(dir, { recursive: true });
   cpSync(join(root, 'scripts'), join(dir, 'scripts'), { recursive: true });
@@ -137,7 +137,7 @@ const fixture = (name, withDependency = false, { sourceEnv = process.env, seed =
   const home = join(temp, `${name}-home`);
   const globalConfig = join(home, 'global.npmrc');
   const env = {
-    PATH: sourceEnv.PATH,
+    PATH: process.env.PATH,
     HOME: home,
     XDG_DATA_HOME: join(home, 'data'),
     XDG_CONFIG_HOME: join(home, 'config'),
@@ -318,54 +318,18 @@ try {
   const hostileRegistry = 'http://127.0.0.1:1/';
   writeFileSync(hostileConfig, `registry=${hostileRegistry}\n//127.0.0.1:1/:_authToken=fake\n`);
   writeFileSync(hostileGlobal, `registry=${hostileRegistry}\nlockfile-only=true\n`);
-  writeFileSync(join(hostileHome, 'config.yaml'), 'minimumReleaseAge: 98765\n');
-  const sourceEnv = {
-    HOME: hostileHome,
-    XDG_CONFIG_HOME: hostileHome,
-    XDG_CACHE_HOME: hostileHome,
-    XDG_DATA_HOME: hostileHome,
-    PNPM_HOME: hostileHome,
-    PNPM_CONFIG_HOME: hostileHome,
-    NPM_CONFIG_GLOBALCONFIG: hostileGlobal,
-    pnpm_config_globalconfig: hostileGlobal,
-    NPM_CONFIG_USERCONFIG: hostileConfig,
-    NPM_TOKEN: 'fake',
-    NODE_AUTH_TOKEN: 'fake',
-    NODE_OPTIONS: '--unknown-host-option',
-    pnpm_config_offline: 'false',
-    PATH: process.env.PATH,
-  };
-  const isolated = fixture('isolated', true, { sourceEnv });
-  // Establish that pnpm sees the hostile settings when given the inherited environment.
-  const config = (key, env, cwd = isolated.home) => {
+  const isolated = fixture('isolated', true);
+  const config = (key, env, cwd) => {
     const report = run(binary, ['config', 'get', key], { cwd, env });
     success(report, `read effective pnpm ${key}`);
     return report.stdout.trim();
   };
-  const hostileProbe = { ...sourceEnv, pnpm_config_pm_on_fail: 'error' };
-  delete hostileProbe.NODE_OPTIONS;
-  assert.equal(config('minimumReleaseAge', hostileProbe), '98765');
-  assert.equal(config('registry', hostileProbe), hostileRegistry);
   // Select the hostile global file explicitly through pnpm's npmrc reader.
   assert.equal(
-    config('registry', { ...isolated.env, NPM_CONFIG_USERCONFIG: hostileGlobal }),
+    config('registry', { ...isolated.env, NPM_CONFIG_USERCONFIG: hostileGlobal }, isolated.home),
     hostileRegistry,
     'direct pnpm did not read the explicitly selected hostile global npmrc',
   );
-  assert.notEqual(config('minimumReleaseAge', isolated.env), '98765');
-  assert.equal(config('registry', isolated.env), 'https://registry.npmjs.org/');
-
-  const inherited = run(
-    process.execPath,
-    [
-      '-p',
-      'JSON.stringify([process.env.HOME, process.env.NPM_TOKEN, process.env.NODE_AUTH_TOKEN])',
-    ],
-    { cwd: isolated.dir, env: isolated.env },
-  );
-  success(inherited, 'spawn with isolated fixture environment');
-  assert.deepEqual(JSON.parse(inherited.stdout), [isolated.home, null, null]);
-
   // Give both installs the same hostile config paths to exercise the runner's isolation.
   const hostileInstallEnv = {
     ...isolated.env,

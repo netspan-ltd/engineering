@@ -20,7 +20,7 @@ function walk(directory, relative, visit) {
   const path = join(directory, relative);
   const stat = lstatSync(path);
   assert.ok(stat.isDirectory() || stat.isFile(), `Invalid consumer provisioning entry ${relative}`);
-  // pnpm recreates this prune index with links to projects that use the store.
+  // pnpm's prune back-reference index stays writable and is skipped during sealing and copying.
   if (stat.isDirectory() && /^store\/v\d+\/projects$/.test(relative)) return;
   visit(relative, path, stat);
   if (stat.isDirectory()) {
@@ -50,13 +50,13 @@ export function sealConsumerProvision(directory, root) {
     });
     assert.ok(files > 0, `Empty provisioned ${tree}`);
   }
-  writeFileSync(
-    join(directory, manifest),
-    `${JSON.stringify({ inputs: inputs(root), entries }, null, 2)}\n`,
-    { flag: 'wx' },
-  );
-  chmodSync(join(directory, manifest), 0o444);
+  const path = join(directory, manifest);
+  writeFileSync(path, `${JSON.stringify({ inputs: inputs(root), entries }, null, 2)}\n`, {
+    flag: 'wx',
+  });
+  chmodSync(path, 0o444);
   chmodSync(directory, 0o555);
+  return sha256(readFileSync(path));
 }
 
 export function seedConsumerProvision(directory, scratch, root) {
@@ -69,7 +69,11 @@ export function seedConsumerProvision(directory, scratch, root) {
   const path = join(directory, manifest);
   const stat = lstatSync(path);
   assert.ok(stat.isFile() && (stat.mode & 0o7777) === 0o444, 'Invalid provisioning manifest');
-  const evidence = JSON.parse(readFileSync(path, 'utf8'));
+  const bytes = readFileSync(path);
+  const expected = process.env.NETSPAN_CONSUMER_PROVISION_MANIFEST_SHA256;
+  if (expected !== undefined)
+    assert.equal(sha256(bytes), expected, 'Consumer provisioning manifest digest mismatch');
+  const evidence = JSON.parse(bytes.toString('utf8'));
   assert.deepEqual(evidence.inputs, inputs(root), 'Stale consumer provisioning inputs');
   const remaining = new Set(Object.keys(evidence.entries));
 

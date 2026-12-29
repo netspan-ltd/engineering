@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { expect, it, vi } from 'vitest';
@@ -17,39 +17,6 @@ import {
   resolveConsumerLock,
 } from '../../scripts/lib/consumer-install.mjs';
 import { assertConsumerClosure } from '../../scripts/lib/consumer-lock.mjs';
-import {
-  sealConsumerProvision,
-  seedConsumerProvision,
-} from '../../scripts/lib/consumer-provision.mjs';
-
-it('copies evidenced consumer inputs and rejects changed metadata', () => {
-  withConsumerTemp((temp) => {
-    const provision = join(temp, 'provision');
-    const cache = join(provision, 'cache');
-    const store = join(provision, 'store');
-    const metadata = join(cache, 'metadata');
-    const scratch = join(temp, 'scratch');
-    const rejected = join(temp, 'rejected');
-    for (const dir of [provision, cache, store, scratch, rejected]) mkdirSync(dir);
-    writeFileSync(metadata, 'approved metadata');
-    writeFileSync(join(store, 'package'), 'approved package');
-    try {
-      sealConsumerProvision(provision, root);
-      seedConsumerProvision(provision, scratch, root);
-      expect(readFileSync(join(scratch, 'cache', 'metadata'), 'utf8')).toBe('approved metadata');
-      expect(readFileSync(join(scratch, 'store', 'package'), 'utf8')).toBe('approved package');
-
-      chmodSync(metadata, 0o600);
-      writeFileSync(metadata, 'changed metadata');
-      chmodSync(metadata, 0o444);
-      expect(() => seedConsumerProvision(provision, rejected, root)).toThrow(
-        'Consumer provisioning digest mismatch for cache/metadata',
-      );
-    } finally {
-      for (const dir of [provision, cache, store]) chmodSync(dir, 0o700);
-    }
-  });
-});
 
 it('rejects a metadata miss without a registry retry in provisioned mode', () => {
   const miss = Object.assign(new Error('metadata missing'), { stdout: 'ERR_PNPM_NO_OFFLINE_META' });
