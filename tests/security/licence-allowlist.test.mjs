@@ -1,15 +1,17 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   BASE_ALLOWLIST,
   checkLicences,
+  checkRegistryAudit,
   classifyAudit,
   collectLicences,
   isLicenceAllowed,
   loadSecretPatterns,
+  main,
   scanSecrets,
 } from '../../scripts/check-security.mjs';
 
@@ -63,7 +65,7 @@ describe('licence and public security gate', () => {
     });
   });
   it('fails closed in the CLI when secret patterns are missing', () => {
-    const r = spawnSync(process.execPath, ['scripts/check-security.mjs'], {
+    const r = spawnSync(process.execPath, ['scripts/check-security.mjs', 'local'], {
       encoding: 'utf8',
       env: { ...process.env, SECRET_PATTERNS: '/nonexistent' },
     });
@@ -104,5 +106,108 @@ describe('licence and public security gate', () => {
     expect(full.some((r) => r.name === 'spdx-exceptions')).toBe(true);
     expect(full.some((r) => r.name === 'lightningcss')).toBe(true);
     expect(checkLicences({ full, prod }).ok).toBe(true);
+  });
+});
+
+const auditReport = (high, critical) =>
+  JSON.stringify({ metadata: { vulnerabilities: { high, critical } } });
+
+const auditCases = [
+  ['a clean report', { status: 0, stdout: auditReport(0, 0) }, { ok: true }],
+  [
+    'a high advisory',
+    { status: 1, stdout: auditReport(1, 0) },
+    { ok: false, reason: 'advisory: high/critical advisory found' },
+  ],
+  [
+    'a critical advisory',
+    { status: 1, stdout: auditReport(0, 1) },
+    { ok: false, reason: 'advisory: high/critical advisory found' },
+  ],
+  [
+    'an unreachable registry',
+    { status: 1, stderr: 'ERR_PNPM_AUDIT_BAD_RESPONSE Failed to request the audit endpoint' },
+    { ok: false, reason: 'audit unavailable: registry unreachable' },
+  ],
+  [
+    'invalid response JSON from the registry',
+    { status: 1, stderr: 'ERR_PNPM_AUDIT_BAD_RESPONSE The audit endpoint returned invalid JSON' },
+    { ok: false, reason: 'audit unavailable: invalid or incomplete output' },
+  ],
+  [
+    'invalid CLI output',
+    { status: 0, stdout: '{' },
+    { ok: false, reason: 'audit unavailable: invalid or incomplete output' },
+  ],
+  [
+    'an incomplete report',
+    { status: 0, stdout: auditReport(0) },
+    { ok: false, reason: 'audit unavailable: invalid or incomplete output' },
+  ],
+  [
+    'a launch failure',
+    { status: null, error: new Error('spawn failed') },
+    { ok: false, reason: 'audit unavailable: unexpected process failure' },
+  ],
+  [
+    'a signal after a clean report',
+    { status: null, signal: 'SIGTERM', stdout: auditReport(0, 0) },
+    { ok: false, reason: 'audit unavailable: unexpected process failure' },
+  ],
+  [
+    'a non-zero status with a clean report',
+    { status: 1, stdout: auditReport(0, 0) },
+    { ok: false, reason: 'audit unavailable: unexpected process failure' },
+  ],
+];
+
+describe('registry advisory audit operation', () => {
+  it.each(auditCases)(
+    'classifies %s without contacting the registry',
+    (_scenario, audit, expected) => {
+      const calls = [];
+      const result = checkRegistryAudit((args) => {
+        calls.push(args);
+        return audit;
+      });
+      expect(calls).toEqual([['audit', '--audit-level=high', '--json']]);
+      expect(result).toEqual(expected);
+    },
+  );
+});
+
+describe('full security verification', () => {
+  function runFullSecurity(localPassed, audit) {
+    const savedExitCode = process.exitCode;
+    const local = vi.fn(() => localPassed);
+    const runAudit = vi.fn(() => audit);
+    const stdout = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      process.exitCode = 0;
+      main({ local, runAudit });
+      expect(local).toHaveBeenCalledTimes(1);
+      expect(runAudit).toHaveBeenCalledTimes(1);
+      expect(runAudit).toHaveBeenCalledWith(['audit', '--audit-level=high', '--json']);
+      return { status: process.exitCode, errors: stderr.mock.calls.flat() };
+    } finally {
+      process.exitCode = savedExitCode;
+      stdout.mockRestore();
+      stderr.mockRestore();
+    }
+  }
+
+  it.each(auditCases)(
+    'requires an acceptable audit when pnpm gives %s',
+    (_scenario, audit, expected) => {
+      expect(runFullSecurity(true, audit)).toEqual({
+        status: expected.ok ? 0 : 1,
+        errors: expected.reason ? [expected.reason] : [],
+      });
+    },
+  );
+
+  it('fails when the local security check fails even with a clean registry audit', () => {
+    expect(runFullSecurity(false, { status: 0, stdout: auditReport(0, 0) }).status).toBe(1);
   });
 });

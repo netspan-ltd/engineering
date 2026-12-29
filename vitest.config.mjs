@@ -1,4 +1,9 @@
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import { configDefaults, defineConfig } from 'vitest/config';
+
+const root = fileURLToPath(new URL('.', import.meta.url));
 
 export default defineConfig({
   test: {
@@ -6,6 +11,7 @@ export default defineConfig({
     exclude: [...configDefaults.exclude, 'tests/eslint/fixtures/**'],
     coverage: {
       provider: 'v8',
+      reportsDirectory: process.env.NETSPAN_COVERAGE_DIR ?? join(root, 'coverage'),
       include: ['scripts/effective-config.mjs', 'scripts/semver-classify.mjs'],
       thresholds: { lines: 85, statements: 85, functions: 85, branches: 80 },
     },

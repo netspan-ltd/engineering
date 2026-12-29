@@ -77,6 +77,7 @@ it(
         ...inputPaths,
         'scripts/check-toolchain.mjs',
         'scripts/lib/consumer-artifacts.mjs',
+        'scripts/lib/consumer-provision.mjs',
         'scripts/verify-provenance.mjs',
       ]) {
         const destination = join(checkout, path);

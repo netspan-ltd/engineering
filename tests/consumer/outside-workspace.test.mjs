@@ -1,54 +1,41 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { expect, it } from 'vitest';
-import { parse, stringify } from 'yaml';
+import { expect, it, vi } from 'vitest';
 
+import { checkLicences, collectLicences } from '../../scripts/check-security.mjs';
 import {
   assertPackedManifest,
   controlledPnpm,
-  packConsumerArtifacts,
   root,
   withConsumerTemp,
 } from '../../scripts/lib/consumer-artifacts.mjs';
 import {
-  approvedConsumerLock,
-  assertConsumerClosure,
-  consumerSeed,
-  readConsumerLock,
-} from '../../scripts/lib/consumer-lock.mjs';
+  installConsumer,
+  prepareConsumer,
+  resolveConsumerLock,
+} from '../../scripts/lib/consumer-install.mjs';
+import { assertConsumerClosure } from '../../scripts/lib/consumer-lock.mjs';
 
-const install = ['install', '--ignore-scripts', '--ignore-pnpmfile'];
-const exampleFiles = {
-  'package.json': 'json',
-  'eslint.config.mjs': 'js',
-  'tsconfig.json': 'json',
-  'src/legacy.ts': 'ts',
-};
-
-function readmeExample(file, language) {
-  const readme = readFileSync(join(root, 'README.md'), 'utf8');
-  const opening = `### \`${file}\`\n\n\`\`\`${language}\n`;
-  const body = readme.split(opening)[1]?.split('\n```')[0];
-  expect(body, `Missing runnable README example for ${file}`).toBeTruthy();
-  return `${body}\n`;
-}
-
-function resolveLock(pnpm, cwd, lockPath, seed) {
-  const args = [...install, '--lockfile-only', '--no-frozen-lockfile'];
-  writeFileSync(lockPath, stringify(seed));
+it('rejects a metadata miss without a registry retry in provisioned mode', () => {
+  const miss = Object.assign(new Error('metadata missing'), { stdout: 'ERR_PNPM_NO_OFFLINE_META' });
+  const pnpm = vi.fn(() => {
+    throw miss;
+  });
+  vi.stubEnv('npm_config_offline', 'false');
   try {
-    pnpm([...args, '--offline'], cwd);
-  } catch (error) {
-    if (!/ERR_PNPM_NO_OFFLINE_META\b/.test(`${error.stdout}\n${error.stderr}`)) throw error;
-    // A frozen workspace install can populate the store without caching registry metadata.
-    // The lockfile-only retry still uses the seed and the isolated npm registry configuration.
-    writeFileSync(lockPath, stringify(seed));
-    pnpm([...args, '--prefer-offline'], cwd);
+    withConsumerTemp((cwd) => {
+      const consumer = { cwd, lockPath: join(cwd, 'pnpm-lock.yaml'), expected: { seed: {} } };
+      expect(() => resolveConsumerLock(pnpm, consumer, { offline: true })).toThrow(
+        'metadata missing',
+      );
+      expect(pnpm.mock.calls.map(([args]) => args.at(-1))).toEqual(['--offline']);
+    });
+  } finally {
+    vi.unstubAllEnvs();
   }
-  return readConsumerLock(lockPath);
-}
+});
 
 function checkNegativeControls(lock, approved, expected, artifact) {
   const id = `eslint@${expected.tools.eslint.version}`;
@@ -412,61 +399,20 @@ it(
   { timeout: 120_000 },
   () => {
     withConsumerTemp((temp) => {
-      const { pnpm, env } = controlledPnpm(temp);
-      const artifacts = packConsumerArtifacts(join(temp, 'artifacts'), pnpm);
-      const approved = approvedConsumerLock();
-      const peers = Object.assign(
-        {},
-        ...artifacts.map(({ manifest }) => manifest.peerDependencies),
-      );
-      const nodeTypesMajor =
-        approved.importers['.'].devDependencies['@types/node'].version.split('.')[0];
-      const expected = consumerSeed(
-        approved,
-        {
-          ...peers,
-          '@types/node': `^${nodeTypesMajor}.0.0`,
-          'eslint-config-prettier': '^10.2.0',
-        },
-        artifacts,
-      );
-
-      const cwd = join(temp, 'consumer');
-      mkdirSync(join(cwd, 'src'), { recursive: true });
-      for (const [file, language] of Object.entries(exampleFiles)) {
-        writeFileSync(join(cwd, file), readmeExample(file, language));
-      }
-      const manifestPath = join(cwd, 'package.json');
-      const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
-      manifest.devDependencies = {
-        ...Object.fromEntries(
-          Object.entries(expected.tools).map(([name, { specifier }]) => [name, specifier]),
-        ),
-        ...Object.fromEntries(
-          Object.entries(expected.locals).map(([name, { file }]) => [name, file]),
-        ),
-      };
-      writeFileSync(manifestPath, JSON.stringify(manifest));
-
-      const installPolicy = parse(readFileSync(join(root, 'pnpm-workspace.yaml'), 'utf8'));
-      expect(installPolicy.strictDepBuilds).toBe(true);
-      expect(installPolicy.allowBuilds).toEqual({});
-      writeFileSync(
-        join(cwd, 'pnpm-workspace.yaml'),
-        stringify({ ...installPolicy, packages: [] }),
-      );
-
-      const lockPath = join(cwd, 'pnpm-lock.yaml');
-      const { lock, bytes } = resolveLock(pnpm, cwd, lockPath, expected.seed);
+      const { pnpm, env, offline } = controlledPnpm(temp);
+      const consumer = prepareConsumer(temp, pnpm);
+      const { artifacts, approved, expected, cwd } = consumer;
+      const { lock, bytes } = resolveConsumerLock(pnpm, consumer, { offline });
       assertConsumerClosure(lock, approved, expected);
       checkNegativeControls(lock, approved, expected, artifacts[0]);
-      execFileSync(process.execPath, [join(root, 'scripts/check-security.mjs')], {
+      execFileSync(process.execPath, [join(root, 'scripts/check-security.mjs'), 'local'], {
         cwd: root,
         env: { ...env, SECRET_PATTERNS: join(root, 'scripts/secret-patterns.txt') },
       });
-      expect(readFileSync(lockPath)).toEqual(bytes);
-      pnpm([...install, '--frozen-lockfile', '--offline'], cwd);
-      expect(readFileSync(lockPath)).toEqual(bytes);
+      installConsumer(pnpm, consumer, bytes);
+      const licences = collectLicences((args) => JSON.parse(pnpm(args, cwd)));
+      expect(licences.full.some(({ name }) => name === 'prettier')).toBe(true);
+      expect(checkLicences(licences)).toEqual({ ok: true, failures: [] });
       runExample(cwd, env);
     });
   },

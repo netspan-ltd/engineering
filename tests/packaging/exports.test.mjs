@@ -18,6 +18,13 @@ mkdirSync(join(homedir(), '.cache'), { recursive: true });
 const packRoot = mkdtempSync(join(homedir(), '.cache', 'pack-'));
 afterAll(() => rmSync(packRoot, { recursive: true, force: true }));
 
+const pnpmEnv = {
+  ...process.env,
+  pnpm_config_manage_package_manager_versions: 'false',
+  pnpm_config_verify_deps_before_run: 'false',
+  pnpm_config_pm_on_fail: 'error',
+};
+
 const exportTargets = (value) => {
   if (typeof value === 'string') return value.startsWith('./') ? [value] : [];
   if (value && typeof value === 'object') return Object.values(value).flatMap(exportTargets);
@@ -29,7 +36,11 @@ for (const pkg of PKGS) {
     it('passes publint, stays private, and packs its exports and license', () => {
       const cwd = join(root, pkg.dir);
       try {
-        execFileSync(getVerifiedPnpm(), ['exec', 'publint', '--strict'], { cwd, encoding: 'utf8' });
+        execFileSync(getVerifiedPnpm(), ['exec', 'publint', '--strict', '--pack', 'npm'], {
+          cwd,
+          encoding: 'utf8',
+          env: pnpmEnv,
+        });
       } catch (err) {
         throw new Error(
           `publint --strict failed for ${pkg.name}: ${err.stdout || ''}${err.stderr || ''}`,
@@ -42,6 +53,7 @@ for (const pkg of PKGS) {
       const output = execFileSync(getVerifiedPnpm(), ['pack', '--pack-destination', packRoot], {
         cwd,
         encoding: 'utf8',
+        env: pnpmEnv,
       });
       const filename = output.trim().split('\n').at(-1).trim();
       const tgzPath = resolve(packRoot, filename);

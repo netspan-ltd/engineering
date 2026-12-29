@@ -14,7 +14,8 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { getVerifiedPnpm } from '../check-toolchain.mjs';
+import { getVerifiedPnpm, resolveToolchainDir } from '../check-toolchain.mjs';
+import { seedConsumerProvision } from './consumer-provision.mjs';
 
 export const root = fileURLToPath(new URL('../../', import.meta.url));
 const registry = 'https://registry.npmjs.org/';
@@ -118,11 +119,22 @@ export function withConsumerTemp(action) {
   }
 }
 
-export function controlledPnpm(temp) {
+export function controlledPnpm(temp, { populate } = {}) {
+  const provision = populate === undefined ? process.env.NETSPAN_CONSUMER_PROVISION_DIR : undefined;
+  if (process.env.npm_config_offline === 'true' && populate === undefined && !provision)
+    throw new Error('Offline consumer verification requires NETSPAN_CONSUMER_PROVISION_DIR');
   const binary = getVerifiedPnpm();
   const config = join(temp, 'noauth.npmrc');
   writeFileSync(config, `registry=${registry}\n`, { mode: 0o600 });
-  const env = { ...process.env };
+  const offline = provision !== undefined;
+  const isolated = offline || populate !== undefined;
+  const env = isolated
+    ? {
+        PATH: process.env.PATH,
+        HOME: join(temp, 'home'),
+        NETSPAN_TOOLCHAIN_DIR: resolveToolchainDir(),
+      }
+    : { ...process.env };
   for (const key of Object.keys(env)) {
     if (/^(?:(npm|pnpm)_config_|node_(options|path)$)/i.test(key)) delete env[key];
   }
@@ -136,9 +148,24 @@ export function controlledPnpm(temp) {
     pnpm_config_manage_package_manager_versions: 'false',
     pnpm_config_pm_on_fail: 'error',
   });
-  // Retain the E02 data/store location so the frozen checkout install can seed this consumer.
+  if (isolated) {
+    const globalConfig = join(temp, 'global.npmrc');
+    writeFileSync(globalConfig, '', { mode: 0o600 });
+    mkdirSync(env.HOME, { mode: 0o700 });
+    if (offline) seedConsumerProvision(provision, temp, root);
+    const depot = populate ?? temp;
+    Object.assign(env, {
+      NPM_CONFIG_GLOBALCONFIG: globalConfig,
+      pnpm_config_globalconfig: globalConfig,
+      pnpm_config_store_dir: join(depot, 'store'),
+      pnpm_config_cache_dir: join(depot, 'cache'),
+      pnpm_config_verify_store_integrity: 'true',
+      pnpm_config_offline: String(offline),
+    });
+  }
+  // Without provisioning, retain the E02 data/store location for ordinary CI and development.
   const pnpm = (args, cwd) => execFileSync(binary, args, { cwd, encoding: 'utf8', env });
-  return { pnpm, env };
+  return { pnpm, env, offline };
 }
 
 export function readConsumerArtifacts(directory) {

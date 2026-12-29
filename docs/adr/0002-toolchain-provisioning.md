@@ -71,17 +71,52 @@ SHA-256-verified pnpm binary by absolute path with fixed arguments `install --ig
 dependency lifecycle scripts and pnpmfile hooks. With pnpm 12.31.0, `--ignore-scripts` also clears
 the otherwise fatal `ERR_PNPM_IGNORED_BUILDS` and overrides `dangerously-allow-all-builds=true`.
 
-The install child receives a temporary no-auth user npmrc containing only the public registry, with
-ambient npm and pnpm configuration variables removed except the preserved `PNPM_CONFIG_HOME`,
-and `manage-package-manager-versions=false` and `pm-on-fail=error` set explicitly. HOME and the
-existing data and configuration homes remain available; this is user-npmrc isolation, not a claim
-that all project or global configuration is ignored. Absolute-path invocation avoids corepack and
-implicit package-manager switching. `install` can create or update a lockfile; `install:frozen`
-requires a matching existing lockfile. The install-policy suite uses synthetic local dependencies to
-demonstrate these boundaries, but the `packageManager` pin causes pnpm's own
-`packageManagerDependencies` metadata to be resolved from the registry, so it is not network-free.
-A real lockfile created by `install` will legitimately record the pinned `@pnpm/exe.*`
-`packageManagerDependencies` entries.
+The install child receives a temporary no-auth user npmrc containing only the public registry
+and an empty global npmrc in the same private directory. The runner strips ambient npm and pnpm
+configuration variables except `PNPM_CONFIG_HOME`. It points `NPM_CONFIG_GLOBALCONFIG` and
+`pnpm_config_globalconfig` at the empty file and sets `manage-package-manager-versions=false`
+and `pm-on-fail=error`.
+Ordinary installs retain HOME and the data and configuration homes. Absolute-path invocation
+avoids corepack and implicit package-manager switching. `install` can create or update a lockfile.
+`install:frozen` requires a matching existing lockfile.
+
+### Offline install-policy fixtures
+
+On the trusted provisioning host, after native bootstrap and installation of Engineering's pinned
+dependencies, run:
+
+```sh
+node scripts/provision-pnpm.mjs --install-policy-store /absolute/approved-store
+```
+
+This command packs the exact public registry artifact `pnpm-12.31.0.tgz` with scripts disabled and
+isolated npm configuration. It checks the complete SHA-512 against the package-manager dependency
+document in `pnpm-lock.yaml` and checks the tarball manifest before atomically publishing
+`/absolute/approved-store/netspan-install-policy/pnpm-12.31.0.tgz` with mode `0444`.
+
+Set `NETSPAN_INSTALL_POLICY_STORE` to that store when invoking `verify:install-policy`. An offline
+`verify:local` run uses read-only provisioned inputs, a read-only candidate, fresh credential-free
+HOME, explicit writable scratch and disabled networking. Include the wrapper subtree and the
+consumer provisioning manifest in the approved input inventory. See the
+[offline prerequisites](../../README.md#offline-prerequisites).
+
+The verifier rechecks the archive against the tracked lock before preparing any fixtures. Each fixture
+imports authenticated bytes into a private pnpm store under its own HOME. The pinned native binary
+resolves the package-manager graph offline from version-specific scratch metadata built from the
+verified manifest, the locked resolutions and the recorded publication times. Install outputs and
+cache writes go to the fixture workspace and private HOME. The suite checks the generated
+package-manager lock against the approved graph and runs the missing-lock and frozen-lock controls
+through the normal Engineering runner. The host supplies network isolation during candidate
+verification.
+
+Offline consumer verification replays the provisioning host's recorded `minimumReleaseAge` and
+`trustPolicy` verdict from the provisioned `cache/lockfile-verified.jsonl`. The policy verdict is
+computed with registry access on the trusted provisioning host. Record the SHA-256 emitted there by
+`provision-pnpm.mjs --consumer-provision-dir` and supply it to the sandbox as
+`NETSPAN_CONSUMER_PROVISION_MANIFEST_SHA256`. Offline consumer verification fails closed unless
+that value is a lowercase 64-character hexadecimal SHA-256 that matches `manifest.json`. The
+networked registry audit and applicable provenance checks remain authoritative for advisory and
+provenance verification.
 
 ## Development pins versus published consumer ranges, and reproducibility scope (B05)
 

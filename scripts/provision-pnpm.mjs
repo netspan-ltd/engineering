@@ -6,8 +6,10 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -15,7 +17,12 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { resolvePnpmBinaryPath, resolveToolchainDir } from './check-toolchain.mjs';
+import {
+  assertPackageManagerIdentity,
+  getVerifiedPnpm,
+  resolvePnpmBinaryPath,
+  resolveToolchainDir,
+} from './check-toolchain.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const defaultLock = JSON.parse(readFileSync(join(root, 'toolchain.lock.json'), 'utf8'));
@@ -76,6 +83,90 @@ export function provisionPnpm({
     rmSync(temp, { recursive: true, force: true });
   }
 }
+
+async function provisionInstallPolicyWrapper(store) {
+  assertPackageManagerIdentity();
+  getVerifiedPnpm(resolveToolchainDir());
+  // This operation follows native bootstrap. The YAML reader is an existing pinned dependency.
+  const { readWrapperPin, readVerifiedWrapper, registry, wrapperArchivePath } =
+    await import('./lib/install-policy-pnpm.mjs');
+  const pin = readWrapperPin(root);
+  const target = wrapperArchivePath(resolve(store), pin);
+  mkdirSync(dirname(target), { recursive: true });
+  const temp = mkdtempSync(join(dirname(target), '.provision-'));
+  try {
+    const config = join(temp, 'noauth.npmrc');
+    writeFileSync(config, `registry=${registry}\nstrict-ssl=true\n`, { mode: 0o600 });
+    const name = execFileSync(
+      'npm',
+      [
+        'pack',
+        pin.tarball,
+        '--pack-destination',
+        temp,
+        '--prefix',
+        temp,
+        '--workspaces=false',
+        '--silent',
+        '--ignore-scripts',
+      ],
+      {
+        cwd: temp,
+        encoding: 'utf8',
+        env: {
+          PATH: process.env.PATH,
+          HOME: temp,
+          NPM_CONFIG_USERCONFIG: config,
+          NPM_CONFIG_GLOBALCONFIG: '/dev/null',
+        },
+      },
+    ).trim();
+    if (name !== pin.filename) throw new Error('Unexpected pnpm wrapper tarball filename');
+    const source = join(temp, name);
+    readVerifiedWrapper(source, pin);
+    chmodSync(source, 0o444);
+    renameSync(source, target);
+    return target;
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+}
+
+async function provisionConsumer(directory) {
+  assertPackageManagerIdentity();
+  const { controlledPnpm, withConsumerTemp } = await import('./lib/consumer-artifacts.mjs');
+  const { installConsumer, prepareConsumer, resolveConsumerLock } =
+    await import('./lib/consumer-install.mjs');
+  const { assertConsumerClosure } = await import('./lib/consumer-lock.mjs');
+  const { sealConsumerProvision } = await import('./lib/consumer-provision.mjs');
+
+  const target = resolve(directory);
+  if (existsSync(target)) throw new Error(`Consumer provisioning target already exists: ${target}`);
+  mkdirSync(dirname(target), { recursive: true });
+  const stage = mkdtempSync(join(dirname(target), '.consumer-provision-'));
+  try {
+    withConsumerTemp((temp) => {
+      const { pnpm } = controlledPnpm(temp, { populate: stage });
+      const consumer = prepareConsumer(temp, pnpm);
+      const { lock, bytes } = resolveConsumerLock(pnpm, consumer, { populate: true });
+      assertConsumerClosure(lock, consumer.approved, consumer.expected);
+      installConsumer(pnpm, consumer, bytes, { offline: false });
+    });
+    const digest = sealConsumerProvision(stage, root);
+    renameSync(stage, target);
+    return { target, digest };
+  } finally {
+    if (existsSync(stage)) {
+      // A failure during sealing or publishing can leave some directories read-only.
+      chmodSync(stage, 0o700);
+      for (const entry of readdirSync(stage, { recursive: true, withFileTypes: true })) {
+        if (entry.isDirectory()) chmodSync(join(entry.parentPath, entry.name), 0o700);
+      }
+      rmSync(stage, { recursive: true, force: true });
+    }
+  }
+}
+
 try {
   if (
     process.argv[1] &&
@@ -84,16 +175,28 @@ try {
     const args = process.argv.slice(2);
     if (
       args.length &&
-      (args.length !== 2 || !['--source-binary', '--source-tarball'].includes(args[0]))
+      (args.length !== 2 ||
+        !args[1] ||
+        ![
+          '--source-binary',
+          '--source-tarball',
+          '--install-policy-store',
+          '--consumer-provision-dir',
+        ].includes(args[0]))
     )
-      throw new Error('Usage: provision-pnpm.mjs [--source-binary path | --source-tarball path]');
-    console.log(
-      provisionPnpm(
-        args.length
-          ? { [args[0] === '--source-binary' ? 'sourceBinary' : 'sourceTarball']: args[1] }
-          : {},
-      ),
-    );
+      throw new Error(
+        'Usage: provision-pnpm.mjs [--source-binary path | --source-tarball path | --install-policy-store dir | --consumer-provision-dir dir]',
+      );
+    if (args[0] === '--consumer-provision-dir') {
+      const { target, digest } = await provisionConsumer(args[1]);
+      console.log(target);
+      console.log(`NETSPAN_CONSUMER_PROVISION_MANIFEST_SHA256=${digest}`);
+    } else if (args[0] === '--install-policy-store') {
+      console.log(await provisionInstallPolicyWrapper(args[1]));
+    } else {
+      const source = args[0] === '--source-binary' ? 'sourceBinary' : 'sourceTarball';
+      console.log(provisionPnpm(args.length ? { [source]: args[1] } : {}));
+    }
   }
 } catch (error) {
   console.error(`pnpm provisioning failed: ${error.message}`);
