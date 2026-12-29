@@ -15,8 +15,8 @@ pnpm add -D @netspan/eslint-config @netspan/tsconfig @netspan/prettier-config
 ```
 
 Consumers must satisfy the applicable peer dependencies of the configurations they use. Engineering
-uses pnpm for development. Consuming projects can choose their own package manager, and npm and pnpm
-consumer compatibility remains subject to E05 verification.
+uses pnpm for development. Consumer compatibility with npm and pnpm remains subject to E05
+verification.
 
 ## Pre-release tarball verification
 
@@ -60,13 +60,14 @@ Pass the provisioned paths as `NETSPAN_TOOLCHAIN_DIR`, `NETSPAN_INSTALL_POLICY_S
 
 The consumer provisioner records hashes for the pnpm store and registry metadata used by the
 approved outside-workspace install. Include its `manifest.json` in the trusted provisioning
-evidence. On the provisioning host, record the SHA-256 with
-`sha256sum "$consumer_provision_dir/manifest.json"` and pass that digest to the sandbox as
-`NETSPAN_CONSUMER_PROVISION_MANIFEST_SHA256`. Verification checks those inputs as it copies them
-to scratch and uses the candidate's approved lock to validate the resolved consumer closure before
-the offline frozen install. Offline consumer verification replays the provisioning host's recorded
+evidence. Record the digest emitted by `provision-pnpm.mjs --consumer-provision-dir` on the trusted
+provisioning host and supply it to the sandbox as `NETSPAN_CONSUMER_PROVISION_MANIFEST_SHA256`.
+Offline consumer verification fails closed unless that value is a lowercase 64-character
+hexadecimal SHA-256 that matches the manifest. Verification checks the recorded inputs as it
+copies them to scratch and uses the candidate's approved lock to validate the resolved consumer
+closure before the offline frozen install. Offline consumer verification replays the host's recorded
 `minimumReleaseAge` and `trustPolicy` verdict via `cache/lockfile-verified.jsonl`. That verdict is
-recomputed on the provisioning host with registry access. Registry audit and applicable provenance
+computed on the provisioning host with registry access. Registry audit and applicable provenance
 checks remain the authoritative verification gates for advisory and provenance results.
 
 The consumer test then runs ESLint, Prettier and TypeScript against the example below.

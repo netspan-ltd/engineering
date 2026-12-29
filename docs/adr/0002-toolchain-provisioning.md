@@ -94,10 +94,10 @@ isolated npm configuration. It checks the complete SHA-512 against the package-m
 document in `pnpm-lock.yaml` and checks the tarball manifest before atomically publishing
 `/absolute/approved-store/netspan-install-policy/pnpm-12.31.0.tgz` with mode `0444`.
 
-Set `NETSPAN_INSTALL_POLICY_STORE` to that store when invoking `verify:install-policy`. The target
-offline isolation contract for Relay uses read-only provisioned inputs, a read-only candidate,
-fresh credential-free HOME, explicit writable scratch and disabled networking. Include the wrapper
-subtree and the consumer provisioning manifest in the approved input inventory. See the
+Set `NETSPAN_INSTALL_POLICY_STORE` to that store when invoking `verify:install-policy`. An offline
+`verify:local` run uses read-only provisioned inputs, a read-only candidate, fresh credential-free
+HOME, explicit writable scratch and disabled networking. Include the wrapper subtree and the
+consumer provisioning manifest in the approved input inventory. See the
 [offline prerequisites](../../README.md#offline-prerequisites).
 
 The verifier rechecks the archive against the tracked lock before preparing any fixtures. Each fixture
@@ -111,10 +111,12 @@ verification.
 
 Offline consumer verification replays the provisioning host's recorded `minimumReleaseAge` and
 `trustPolicy` verdict from the provisioned `cache/lockfile-verified.jsonl`. The policy verdict is
-computed with registry access on the provisioning host. Record the SHA-256 of `manifest.json`
-there and supply it to the sandbox as `NETSPAN_CONSUMER_PROVISION_MANIFEST_SHA256` to verify
-the provision against the host evidence. The networked registry audit and applicable provenance
-checks remain authoritative for advisory and provenance verification.
+computed with registry access on the trusted provisioning host. Record the SHA-256 emitted there by
+`provision-pnpm.mjs --consumer-provision-dir` and supply it to the sandbox as
+`NETSPAN_CONSUMER_PROVISION_MANIFEST_SHA256`. Offline consumer verification fails closed unless
+that value is a lowercase 64-character hexadecimal SHA-256 that matches `manifest.json`. The
+networked registry audit and applicable provenance checks remain authoritative for advisory and
+provenance verification.
 
 ## Development pins versus published consumer ranges, and reproducibility scope (B05)
 

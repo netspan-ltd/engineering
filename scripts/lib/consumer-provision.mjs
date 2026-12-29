@@ -60,6 +60,11 @@ export function sealConsumerProvision(directory, root) {
 }
 
 export function seedConsumerProvision(directory, scratch, root) {
+  const expected = process.env.NETSPAN_CONSUMER_PROVISION_MANIFEST_SHA256;
+  assert.ok(
+    /^[0-9a-f]{64}$/.test(expected ?? ''),
+    'Offline consumer verification requires a valid NETSPAN_CONSUMER_PROVISION_MANIFEST_SHA256',
+  );
   const source = lstatSync(directory);
   assert.ok(
     source.isDirectory() && (source.mode & 0o7777) === 0o555,
@@ -70,9 +75,7 @@ export function seedConsumerProvision(directory, scratch, root) {
   const stat = lstatSync(path);
   assert.ok(stat.isFile() && (stat.mode & 0o7777) === 0o444, 'Invalid provisioning manifest');
   const bytes = readFileSync(path);
-  const expected = process.env.NETSPAN_CONSUMER_PROVISION_MANIFEST_SHA256;
-  if (expected !== undefined)
-    assert.equal(sha256(bytes), expected, 'Consumer provisioning manifest digest mismatch');
+  assert.equal(sha256(bytes), expected, 'Consumer provisioning manifest digest mismatch');
   const evidence = JSON.parse(bytes.toString('utf8'));
   assert.deepEqual(evidence.inputs, inputs(root), 'Stale consumer provisioning inputs');
   const remaining = new Set(Object.keys(evidence.entries));

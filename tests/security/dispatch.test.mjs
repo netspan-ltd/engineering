@@ -121,7 +121,7 @@ it.each([
 it.each([
   ['a tracked secret', { secret: true }, /tracked\.txt:\d+ rule=\d+/],
   ['a disallowed licence', { licence: 'GPL-3.0' }, /sample@1\.0\.0: GPL-3\.0/],
-])('rejects %s in the local check and both CLI operations', (_defect, fixture, diagnostic) => {
+])('rejects %s in local, full and default CLI modes', (_defect, fixture, diagnostic) => {
   withSecurityFixture(fixture, (run) => {
     const direct = run(
       '--input-type=module',
@@ -141,5 +141,10 @@ it.each([
     expect(full.status, full.stderr).toBe(1);
     expect(full.stderr).toMatch(diagnostic);
     expect(full.stderr).toContain('audit unavailable: registry unreachable');
+
+    const defaultResult = run(script);
+    expect(defaultResult.status, defaultResult.stderr).toBe(1);
+    expect(defaultResult.stderr).toMatch(diagnostic);
+    expect(defaultResult.stderr).toContain('audit unavailable: registry unreachable');
   });
 });

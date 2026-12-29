@@ -236,6 +236,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }
   }
 
+  it('wires the verify:local package script to the local verification runner', () => {
+    const { scripts } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+    expect(scripts['verify:local']).toBe('node scripts/verify-local.mjs');
+  });
+
   it('executes every approved operation in order, including the local security check', () => {
     withOfflineRunner({}, ({ status, stdout, stderr }, directory) => {
       expect(status, stderr).toBe(0);

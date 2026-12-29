@@ -152,9 +152,9 @@ async function provisionConsumer(directory) {
       assertConsumerClosure(lock, consumer.approved, consumer.expected);
       installConsumer(pnpm, consumer, bytes, { offline: false });
     });
-    sealConsumerProvision(stage, root);
+    const digest = sealConsumerProvision(stage, root);
     renameSync(stage, target);
-    return target;
+    return { target, digest };
   } finally {
     if (existsSync(stage)) {
       // A failure during sealing or publishing can leave some directories read-only.
@@ -187,8 +187,11 @@ try {
       throw new Error(
         'Usage: provision-pnpm.mjs [--source-binary path | --source-tarball path | --install-policy-store dir | --consumer-provision-dir dir]',
       );
-    if (args[0] === '--consumer-provision-dir') console.log(await provisionConsumer(args[1]));
-    else if (args[0] === '--install-policy-store') {
+    if (args[0] === '--consumer-provision-dir') {
+      const { target, digest } = await provisionConsumer(args[1]);
+      console.log(target);
+      console.log(`NETSPAN_CONSUMER_PROVISION_MANIFEST_SHA256=${digest}`);
+    } else if (args[0] === '--install-policy-store') {
       console.log(await provisionInstallPolicyWrapper(args[1]));
     } else {
       const source = args[0] === '--source-binary' ? 'sourceBinary' : 'sourceTarball';

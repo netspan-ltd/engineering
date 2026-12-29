@@ -63,24 +63,39 @@ it('refuses offline verification without a consumer provision directory', () => 
   });
 });
 
-it.each(['with', 'without'])(
-  'seeds isolated offline pnpm %s an expected manifest digest',
-  (mode) => {
-    withProvision(({ provision, scratch, manifest, digest }) => {
-      expect(digest).toBe(sha256(readFileSync(manifest)));
-      vi.stubEnv('npm_config_offline', 'true');
-      vi.stubEnv(provisionEnv, provision);
-      if (mode === 'with') vi.stubEnv(digestEnv, digest);
-      const { env, offline } = controlledPnpm(scratch);
-      expect(offline).toBe(true);
-      expect(env.pnpm_config_offline).toBe('true');
-      expect(env.pnpm_config_cache_dir).toBe(join(scratch, 'cache'));
-      expect(env.pnpm_config_store_dir).toBe(join(scratch, 'store'));
-      expect(readFileSync(join(scratch, 'cache', 'metadata'), 'utf8')).toBe('approved metadata');
-      expect(readFileSync(join(scratch, 'store', 'package'), 'utf8')).toBe('approved package');
-    });
-  },
-);
+it('seeds isolated offline pnpm with a valid expected manifest digest', () => {
+  withProvision(({ provision, scratch, manifest, digest }) => {
+    expect(digest).toBe(sha256(readFileSync(manifest)));
+    vi.stubEnv('npm_config_offline', 'true');
+    vi.stubEnv(provisionEnv, provision);
+    vi.stubEnv(digestEnv, digest);
+    const { env, offline } = controlledPnpm(scratch);
+    expect(offline).toBe(true);
+    expect(env.pnpm_config_offline).toBe('true');
+    expect(env.pnpm_config_cache_dir).toBe(join(scratch, 'cache'));
+    expect(env.pnpm_config_store_dir).toBe(join(scratch, 'store'));
+    expect(readFileSync(join(scratch, 'cache', 'metadata'), 'utf8')).toBe('approved metadata');
+    expect(readFileSync(join(scratch, 'store', 'package'), 'utf8')).toBe('approved package');
+  });
+});
+
+it.each([
+  ['missing', undefined],
+  ['empty', ''],
+  ['malformed', 'not-a-sha256'],
+])('refuses to seed offline pnpm with a %s expected manifest digest', (_mode, expected) => {
+  withProvision(({ provision, scratch }) => {
+    vi.stubEnv('npm_config_offline', 'true');
+    vi.stubEnv(provisionEnv, provision);
+    vi.stubEnv(digestEnv, expected);
+    expect(() => controlledPnpm(scratch)).toThrow(
+      'Offline consumer verification requires a valid NETSPAN_CONSUMER_PROVISION_MANIFEST_SHA256',
+    );
+    const entries = readdirSync(scratch);
+    expect(entries).not.toContain('cache');
+    expect(entries).not.toContain('store');
+  });
+});
 
 it('rejects a rewritten manifest even when its recorded metadata digest matches', () => {
   withProvision(({ provision, metadata, manifest, scratch, digest }) => {
@@ -100,13 +115,14 @@ it('rejects a rewritten manifest even when its recorded metadata digest matches'
 it.each(['pnpm-lock.yaml', 'toolchain.lock.json'])(
   'rejects stale inputs when %s differs',
   (file) => {
-    withProvision(({ temp, provision, scratch }) => {
+    withProvision(({ temp, provision, scratch, digest }) => {
       for (const pin of ['pnpm-lock.yaml', 'toolchain.lock.json']) {
         writeFileSync(
           join(temp, pin),
           pin === file ? 'changed input' : readFileSync(join(root, pin)),
         );
       }
+      vi.stubEnv(digestEnv, digest);
       expect(() => seedConsumerProvision(provision, scratch, temp)).toThrow(
         'Stale consumer provisioning inputs',
       );
@@ -119,6 +135,7 @@ it('rejects a file omitted from the manifest', () => {
     const evidence = JSON.parse(readFileSync(manifest, 'utf8'));
     delete evidence.entries['cache/metadata'];
     overwrite(manifest, JSON.stringify(evidence));
+    vi.stubEnv(digestEnv, sha256(readFileSync(manifest)));
     expect(() => seedConsumerProvision(provision, scratch, root)).toThrow(
       'Unrecorded consumer provisioning entry cache/metadata',
     );
@@ -126,10 +143,11 @@ it('rejects a file omitted from the manifest', () => {
 });
 
 it('rejects a recorded file missing from the provision', () => {
-  withProvision(({ provision, cache, scratch }) => {
+  withProvision(({ provision, cache, scratch, digest }) => {
     chmodSync(cache, 0o700);
     rmSync(join(cache, 'lockfile-verified.jsonl'));
     chmodSync(cache, 0o555);
+    vi.stubEnv(digestEnv, digest);
     expect(() => seedConsumerProvision(provision, scratch, root)).toThrow(
       'Missing consumer provisioning entries',
     );
@@ -140,10 +158,11 @@ it.each([
   ['an unrecorded file', (path) => writeFileSync(path, 'extra'), 'Unrecorded'],
   ['a symlink', (path) => symlinkSync('metadata', path), 'Invalid'],
 ])('rejects %s added to the provision', (_entry, add, diagnostic) => {
-  withProvision(({ provision, cache, scratch }) => {
+  withProvision(({ provision, cache, scratch, digest }) => {
     chmodSync(cache, 0o700);
     add(join(cache, 'extra'));
     chmodSync(cache, 0o555);
+    vi.stubEnv(digestEnv, digest);
     expect(() => seedConsumerProvision(provision, scratch, root)).toThrow(
       `${diagnostic} consumer provisioning entry cache/extra`,
     );
@@ -154,17 +173,19 @@ it.each([
   ['file', 'cache/metadata', 0o644],
   ['directory', 'cache', 0o755],
 ])('rejects a writable %s in the provision', (type, path, mode) => {
-  withProvision(({ provision, scratch }) => {
+  withProvision(({ provision, scratch, digest }) => {
     chmodSync(join(provision, path), mode);
+    vi.stubEnv(digestEnv, digest);
     expect(() => seedConsumerProvision(provision, scratch, root)).toThrow(
       `Invalid ${type} mode for ${path}`,
     );
   });
 });
 
-it('rejects a per-file digest mismatch even without an external manifest digest', () => {
-  withProvision(({ provision, metadata, scratch }) => {
+it('rejects a per-file digest mismatch', () => {
+  withProvision(({ provision, metadata, scratch, digest }) => {
     overwrite(metadata, 'changed metadata');
+    vi.stubEnv(digestEnv, digest);
     expect(() => seedConsumerProvision(provision, scratch, root)).toThrow(
       'Consumer provisioning digest mismatch for cache/metadata',
     );
