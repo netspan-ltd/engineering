@@ -5,3 +5,4 @@ tests/eslint/fixtures/
 tests/prettier/fixtures/
 tests/contract/baseline/
 tests/toolchain/fixtures/frozen-fixture.pnpm-lock.yaml
+tests/astro/fixtures/

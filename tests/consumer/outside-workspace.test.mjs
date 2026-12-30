@@ -3,6 +3,7 @@ import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { expect, it, vi } from 'vitest';
+import { parse } from 'yaml';
 
 import { checkLicences, collectLicences } from '../../scripts/check-security.mjs';
 import {
@@ -60,6 +61,31 @@ function checkNegativeControls(lock, approved, expected, artifact) {
   source.packages[id].resolution.tarball = 'https://example.invalid/eslint.tgz';
   expect(() => assertConsumerClosure(source, approved, expected)).toThrow(
     /Unexpected resolution source for eslint/,
+  );
+
+  // Peer context: eslint-config-prettier requires eslint as a peer.
+  const prettierConfig = `eslint-config-prettier@${expected.tools['eslint-config-prettier'].version}`;
+  expect(lock.snapshots[prettierConfig].dependencies.eslint).toBe(expected.tools.eslint.version);
+
+  const unexpectedPeer = structuredClone(lock);
+  const decorated = `${expected.tools.eslint.version}(somepeer@1.0.0)`;
+  unexpectedPeer.importers['.'].devDependencies.eslint.version = decorated;
+  unexpectedPeer.snapshots[`eslint@${decorated}`] = unexpectedPeer.snapshots[id];
+  delete unexpectedPeer.snapshots[id];
+  expect(() => assertConsumerClosure(unexpectedPeer, approved, expected)).toThrow(
+    /Substituted consumer tool eslint/,
+  );
+
+  const substitutedPeer = structuredClone(lock);
+  substitutedPeer.snapshots[prettierConfig].dependencies.eslint = '9.0.0';
+  expect(() => assertConsumerClosure(substitutedPeer, approved, expected)).toThrow(
+    /Unapproved dependencies for eslint-config-prettier@/,
+  );
+
+  const missingPeer = structuredClone(lock);
+  delete missingPeer.snapshots[prettierConfig].dependencies.eslint;
+  expect(() => assertConsumerClosure(missingPeer, approved, expected)).toThrow(
+    /Unapproved dependencies for eslint-config-prettier@/,
   );
 
   const shippedLink = structuredClone(artifact.manifest);
@@ -414,6 +440,11 @@ it(
         expect(devDependencies).not.toHaveProperty(peer);
       }
       const { lock, bytes } = resolveConsumerLock(pnpm, consumer, { offline });
+      // The monorepo-only dev remediations must not reach the simulated consumer.
+      expect(lock.overrides).toBeUndefined();
+      const consumerPolicy = parse(readFileSync(join(cwd, 'pnpm-workspace.yaml'), 'utf8'));
+      expect(consumerPolicy).not.toHaveProperty('overrides');
+      expect(consumerPolicy).not.toHaveProperty('ignoredOptionalDependencies');
       const lockedPackageIds = Object.keys(lock.packages);
       for (const peer of optionalAstroPeers) {
         expect(

@@ -1,0 +1,4 @@
+{
+  "extends": "@netspan/tsconfig/astro.json",
+  "include": ["valid/**/*", "invalid/**/*"]
+}

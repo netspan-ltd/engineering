@@ -13,6 +13,19 @@ import {
 } from './consumer-lock.mjs';
 
 const install = ['install', '--ignore-scripts', '--ignore-pnpmfile'];
+// Every root workspace key must be classified here before a consumer can be prepared.
+const devOnlyPolicyKeys = ['overrides', 'ignoredOptionalDependencies'];
+const forwardedPolicyKeys = [
+  'packages',
+  'engineStrict',
+  'minimumReleaseAge',
+  'trustPolicy',
+  'strictPeerDependencies',
+  'autoInstallPeers',
+  'hoist',
+  'strictDepBuilds',
+  'allowBuilds',
+];
 const exampleFiles = {
   'package.json': 'json',
   'eslint.config.mjs': 'js',
@@ -60,7 +73,29 @@ export function prepareConsumer(temp, pnpm) {
   const policy = parse(readFileSync(join(root, 'pnpm-workspace.yaml'), 'utf8'));
   assert.equal(policy.strictDepBuilds, true);
   assert.deepEqual(policy.allowBuilds, {});
-  writeFileSync(join(cwd, 'pnpm-workspace.yaml'), stringify({ ...policy, packages: [] }));
+  // Monorepo-internal dev remediations are not consumer-facing. Strip EXACTLY the approved ones and
+  // fail closed on any other key, override or exclusion (do not silently strip or forward settings).
+  assert.deepEqual(
+    Object.keys(policy).filter(
+      (key) => !devOnlyPolicyKeys.includes(key) && !forwardedPolicyKeys.includes(key),
+    ),
+    [],
+    'Unexpected workspace policy keys',
+  );
+  assert.deepEqual(
+    policy.overrides ?? {},
+    { 'svgo@4.1.0>css-select': '7.0.0' },
+    'Unexpected workspace overrides',
+  );
+  assert.deepEqual(
+    policy.ignoredOptionalDependencies ?? [],
+    ['sharp'],
+    'Unexpected ignoredOptionalDependencies',
+  );
+  const consumerPolicy = Object.fromEntries(
+    Object.entries(policy).filter(([key]) => forwardedPolicyKeys.includes(key)),
+  );
+  writeFileSync(join(cwd, 'pnpm-workspace.yaml'), stringify({ ...consumerPolicy, packages: [] }));
 
   return { artifacts, approved, expected, cwd, lockPath: join(cwd, 'pnpm-lock.yaml') };
 }

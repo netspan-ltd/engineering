@@ -24,7 +24,26 @@ export const DEV_ONLY_EXCEPTIONS = new Map([
   ['spdx-exceptions', 'CC-BY-3.0'],
   ['axe-core', 'MPL-2.0'],
   ['language-subtag-registry', 'CC0-1.0'],
+  ['mdn-data', 'CC0-1.0'],
+  ['tslib', '0BSD'],
 ]);
+// Dev-only exceptions pinned to exact owner-approved versions. A name listed here fails CLOSED unless
+// the resolved version is in its approved set, so the name-keyed exception above cannot silently
+// authorise an unapproved version.
+export const DEV_ONLY_EXCEPTION_VERSIONS = new Map([
+  ['mdn-data', new Set(['2.0.28', '2.27.1'])],
+  ['tslib', new Set(['2.9.1'])],
+]);
+
+function devExceptionAllows(record) {
+  if (
+    !DEV_ONLY_EXCEPTIONS.has(record?.name) ||
+    DEV_ONLY_EXCEPTIONS.get(record.name) !== record?.license
+  )
+    return false;
+  const approvedVersions = DEV_ONLY_EXCEPTION_VERSIONS.get(record.name);
+  return approvedVersions ? approvedVersions.has(record?.version) : true;
+}
 
 export function isLicenceAllowed(expr, allowSet) {
   if (
@@ -67,18 +86,15 @@ export function checkLicences({ prod, full }) {
   const restricted = new Set(DEV_ONLY_EXCEPTIONS.values());
   for (const record of full) {
     const result = isLicenceAllowed(record?.license, BASE_ALLOWLIST);
-    if (
-      result.ok ||
-      (DEV_ONLY_EXCEPTIONS.has(record?.name) &&
-        DEV_ONLY_EXCEPTIONS.get(record.name) === record?.license)
-    )
-      continue;
+    if (result.ok || devExceptionAllows(record)) continue;
     add(
       record,
       result.reason ||
-        (restricted.has(record?.license)
-          ? 'unapproved package for restricted licence'
-          : 'licence not allowlisted'),
+        (DEV_ONLY_EXCEPTION_VERSIONS.has(record?.name)
+          ? 'dev-only exception version not approved: failing closed'
+          : restricted.has(record?.license)
+            ? 'unapproved package for restricted licence'
+            : 'licence not allowlisted'),
     );
   }
   return { ok: failures.length === 0, failures };

@@ -38,12 +38,114 @@ export function requiredPeerEntries(manifest) {
   );
 }
 
+const baseId = (snapshotId) => snapshotId.split('(')[0];
+const idName = (id) => id.slice(0, id.indexOf('@', 1));
+
+function optionalPeerNames(approved, id) {
+  const { peerDependencies = {}, peerDependenciesMeta = {} } = approved.packages[baseId(id)];
+  return Object.keys(peerDependencies).filter(
+    (name) => peerDependenciesMeta[name]?.optional === true,
+  );
+}
+
+// pnpm writes peer context as BASE(name@VERSION)..., where VERSION may carry its own groups.
+// Only the groups naming one of the absent peers are removed.
+function withoutPeers(version, absent) {
+  const open = version.indexOf('(');
+  if (open === -1) return version;
+  let result = version.slice(0, open);
+  let depth = 0;
+  let start = open;
+  for (let index = open; index < version.length; index += 1) {
+    if (version[index] === '(') {
+      if (depth === 0) start = index + 1;
+      depth += 1;
+    } else if (version[index] === ')') {
+      depth -= 1;
+      if (depth !== 0) continue;
+      const peer = version.slice(start, index);
+      const at = peer.indexOf('@', 1);
+      assert.ok(at > 0, `Unsupported peer suffix in ${version}`);
+      const name = peer.slice(0, at);
+      if (!absent.has(name)) result += `(${name}@${withoutPeers(peer.slice(at + 1), absent)})`;
+    } else {
+      assert.ok(depth > 0, `Malformed peer suffix in ${version}`);
+    }
+  }
+  assert.equal(depth, 0, `Malformed peer suffix in ${version}`);
+  return result;
+}
+
+// Approved snapshots reachable from the roots, without the optional-peer edges that `skips` names.
+function reachableSnapshots(approved, roots, skips) {
+  const reached = new Map();
+  const pending = [...roots];
+  while (pending.length) {
+    const id = pending.pop();
+    if (reached.has(id)) continue;
+    const snapshot = approved.snapshots[id];
+    assert.ok(snapshot, `Missing approved dependency snapshot for ${id}`);
+    const optionalPeers = optionalPeerNames(approved, id);
+    const edges = dependencyFields.map((field) => [
+      field,
+      Object.entries(snapshot[field] ?? {}).filter(
+        ([name]) => !(optionalPeers.includes(name) && skips(name)),
+      ),
+    ]);
+    reached.set(id, { snapshot, edges });
+    for (const [name, version] of edges.flatMap(([, entries]) => entries)) {
+      pending.push(`${name}@${version}`);
+    }
+  }
+  return reached;
+}
+
+// The approved graph as a consumer with these direct inputs sees it. Nothing here reads the
+// consumer's own lock. Without peer auto-install, an optional peer is present only if something
+// else requires it; the root workspace can satisfy one (jiti) that such a consumer never gets.
+function consumerContext(approved, roots) {
+  const required = [...reachableSnapshots(approved, roots, () => true).keys()];
+  const present = new Set(required.map(idName));
+  const absent = new Set(
+    required.flatMap((id) => optionalPeerNames(approved, id)).filter((name) => !present.has(name)),
+  );
+  const snapshots = {};
+  const reached = reachableSnapshots(approved, roots, (name) => absent.has(name));
+  for (const [id, { snapshot, edges }] of reached) {
+    const view = { ...snapshot };
+    for (const [field, entries] of edges) {
+      delete view[field];
+      if (entries.length) {
+        view[field] = Object.fromEntries(
+          entries.map(([name, version]) => [name, withoutPeers(version, absent)]),
+        );
+      }
+    }
+    const key = withoutPeers(id, absent);
+    if (Object.hasOwn(snapshots, key)) {
+      assert.deepEqual(view, snapshots[key], `Ambiguous consumer dependency snapshot ${key}`);
+    }
+    snapshots[key] = view;
+  }
+  return { absent, snapshots };
+}
+
 export function consumerSeed(approved, ranges, artifacts) {
   const rootDev = approved.importers['.'].devDependencies;
+  // The consumer's direct inputs: its tools and the dependencies of the packed packages.
+  const roots = [
+    ...Object.keys(ranges).map((name) => `${name}@${rootDev[name].version}`),
+    ...artifacts.flatMap(({ dir }) =>
+      Object.entries(approved.importers[dir].dependencies ?? {}).map(
+        ([name, { version }]) => `${name}@${version}`,
+      ),
+    ),
+  ];
+  const { absent, snapshots } = consumerContext(approved, roots);
   const tools = Object.fromEntries(
     Object.entries(ranges).map(([name, specifier]) => [
       name,
-      { specifier, version: rootDev[name].version },
+      { specifier, version: withoutPeers(rootDev[name].version, absent) },
     ]),
   );
 
@@ -71,7 +173,9 @@ export function consumerSeed(approved, ranges, artifacts) {
           return [peer, tools[peer].version];
         }),
       );
-      for (const [dep, { version }] of Object.entries(workspace)) dependencies[dep] = version;
+      for (const [dep, { version }] of Object.entries(workspace)) {
+        dependencies[dep] = withoutPeers(version, absent);
+      }
       return [name, { file, version: manifest.version, dependencies }];
     }),
   );
@@ -83,12 +187,10 @@ export function consumerSeed(approved, ranges, artifacts) {
     settings: approved.settings,
     importers: { '.': { devDependencies: tools } },
     packages: approved.packages,
-    snapshots: approved.snapshots,
+    snapshots: { ...approved.snapshots, ...snapshots },
   };
-  return { tools, locals, seed };
+  return { tools, locals, snapshots, seed };
 }
-
-const baseId = (snapshotId) => snapshotId.split('(')[0];
 
 function assertRegistryPackage(id, metadata, approved) {
   assert.ok(Object.hasOwn(approved.packages, id), `Unknown external resolution ${id}`);
@@ -121,7 +223,11 @@ function assertRegistryPackage(id, metadata, approved) {
   );
 }
 
-export function assertConsumerClosure(lock, approved, { tools, locals }) {
+export function assertConsumerClosure(
+  lock,
+  approved,
+  { tools, locals, snapshots: consumerSnapshots = approved.snapshots },
+) {
   const { lockfileVersion, settings, importers, devDependencies, packages, snapshots, ...extra } =
     lock;
   assert.deepEqual(extra, {}, 'Unexpected consumer lock settings or resolution sources');
@@ -192,7 +298,7 @@ export function assertConsumerClosure(lock, approved, { tools, locals }) {
     assert.ok(Object.hasOwn(snapshots, id), `Missing dependency snapshot for ${id}`);
     const local = localIds.get(pkgId);
     const snapshot = snapshots[id];
-    const expected = local ?? approved.snapshots[id];
+    const expected = local ?? consumerSnapshots[id];
     assert.ok(expected, `Unknown external dependency snapshot ${id}`);
     if (local && snapshot.id !== undefined) {
       assert.ok([local.file, pkgId].includes(snapshot.id), `Unexpected snapshot source for ${id}`);

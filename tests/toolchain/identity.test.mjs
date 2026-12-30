@@ -44,6 +44,38 @@ function expectExactDevDependencyKeys(devDependencies) {
   expect(Object.keys(devDependencies).sort()).toEqual(Object.keys(expectedDevDependencies).sort());
 }
 
+const readWorkspace = () => parse(readFileSync(join(root, 'pnpm-workspace.yaml'), 'utf8'));
+
+// Any new top-level workspace setting is a policy change that needs its own approval.
+const approvedWorkspaceKeys = [
+  'packages',
+  'engineStrict',
+  'minimumReleaseAge',
+  'trustPolicy',
+  'strictPeerDependencies',
+  'autoInstallPeers',
+  'hoist',
+  'strictDepBuilds',
+  'allowBuilds',
+  'ignoredOptionalDependencies',
+  'overrides',
+];
+
+// The only approved policy exceptions are the owner-approved 03-02 dev-closure remediations of
+// 2026-12-30: the scoped svgo css-select override and the sharp exclusion
+// (.planning/evidence/E04-03-02-preinstall-decision-packet.md).
+// This change to an accepted E02 identity invariant requires independent /cr review.
+function expectApprovedWorkspacePolicy(workspace) {
+  for (const field of ['packageExtensions', 'patchedDependencies', 'peerDependencyRules']) {
+    expect(workspace).not.toHaveProperty(field);
+  }
+  expect(Object.keys(workspace).sort()).toEqual([...approvedWorkspaceKeys].sort());
+  expect(workspace.overrides).toStrictEqual({ 'svgo@4.1.0>css-select': '7.0.0' });
+  expect(workspace.ignoredOptionalDependencies).toStrictEqual(['sharp']);
+  expect(workspace.autoInstallPeers).toBe(false);
+  expect(workspace.strictPeerDependencies).toBe(true);
+}
+
 describe('workspace identity', () => {
   it('preserves package names, repository identity, and publication gates', () => {
     for (const manifest of [rootManifest, ...packages.map(({ manifest }) => manifest)]) {
@@ -134,15 +166,7 @@ describe('workspace identity', () => {
   });
 
   it('preserves workspace configuration and package directories', () => {
-    const workspace = parse(readFileSync(join(root, 'pnpm-workspace.yaml'), 'utf8'));
-    for (const field of [
-      'overrides',
-      'packageExtensions',
-      'patchedDependencies',
-      'peerDependencyRules',
-    ]) {
-      expect(workspace).not.toHaveProperty(field);
-    }
+    expectApprovedWorkspacePolicy(readWorkspace());
     const directories = readdirSync(join(root, 'packages'), { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name)
@@ -150,8 +174,46 @@ describe('workspace identity', () => {
     expect(directories).toEqual(['eslint-config', 'prettier-config', 'tsconfig']);
   });
 
+  it.each([
+    [
+      'an additional override',
+      (workspace) => {
+        workspace.overrides.lodash = '1.0.0';
+      },
+    ],
+    [
+      'a substituted override selector',
+      (workspace) => {
+        workspace.overrides = { 'svgo@4.1.0>css-what': '7.0.0' };
+      },
+    ],
+    [
+      'a changed override version',
+      (workspace) => {
+        workspace.overrides['svgo@4.1.0>css-select'] = '7.0.1';
+      },
+    ],
+    [
+      'an unauthorized dependency exclusion',
+      (workspace) => {
+        workspace.ignoredOptionalDependencies = ['sharp', 'esbuild'];
+      },
+    ],
+    [
+      'an unknown top-level key',
+      (workspace) => {
+        workspace.somethingNew = true;
+      },
+    ],
+  ])('rejects %s in the workspace policy', (_name, mutate) => {
+    const workspace = readWorkspace();
+    expect(() => expectApprovedWorkspacePolicy(workspace)).not.toThrow();
+    mutate(workspace);
+    expect(() => expectApprovedWorkspacePolicy(workspace)).toThrow();
+  });
+
   it('enforces strict peer dependencies with peer auto-installation disabled', () => {
-    const workspace = parse(readFileSync(join(root, 'pnpm-workspace.yaml'), 'utf8'));
+    const workspace = readWorkspace();
     expect(workspace).toMatchObject({ strictPeerDependencies: true, autoInstallPeers: false });
   });
 });

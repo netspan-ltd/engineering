@@ -49,7 +49,11 @@ E04 adds these optional peers, each marked with `peerDependenciesMeta.optional: 
 
 The four Astro plugins are exact-pinned root development dependencies for self-hosting.
 Astro itself is supplied by consumers and the Astro fixture. Tailwind class ordering is
-opt-in through consumer composition with `prettier-plugin-tailwindcss`.
+opt-in through consumer composition with `prettier-plugin-tailwindcss`. It does not apply
+inside `.astro` files at the tested versions (`prettier@3.10.3`, `prettier-plugin-astro@1.1.2`,
+`prettier-plugin-tailwindcss@0.8.1`): their classes keep the written order, without an error.
+Sorting is tested on HTML only. Native `.astro` sorting is deferred until an upstream release
+supports it.
 Node-profile consumers provide their own `@types/node`. The root workspace links serve
 self-hosting and are absent from packed manifests.
 

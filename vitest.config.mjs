@@ -8,7 +8,7 @@ const root = fileURLToPath(new URL('.', import.meta.url));
 export default defineConfig({
   test: {
     allowOnly: false,
-    exclude: [...configDefaults.exclude, 'tests/eslint/fixtures/**'],
+    exclude: [...configDefaults.exclude, 'tests/eslint/fixtures/**', 'tests/astro/fixtures/**'],
     coverage: {
       provider: 'v8',
       reportsDirectory: process.env.NETSPAN_COVERAGE_DIR ?? join(root, 'coverage'),
