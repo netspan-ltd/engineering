@@ -11,13 +11,21 @@
   },
   "exports": {
     ".": "./index.js",
+    "./astro": "./astro.js",
     "./package.json": "./package.json"
   },
   "files": [
-    "index.js"
+    "index.js",
+    "astro.js"
   ],
   "peerDependencies": {
-    "prettier": "~3.10.3"
+    "prettier": "~3.10.3",
+    "prettier-plugin-astro": "~1.1.2"
+  },
+  "peerDependenciesMeta": {
+    "prettier-plugin-astro": {
+      "optional": true
+    }
   },
   "publishConfig": {
     "access": "public"

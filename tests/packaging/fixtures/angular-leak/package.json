@@ -5,6 +5,9 @@
   "dependencies": {
     "@angular/core": "^19.0.0"
   },
+  "peerDependencies": {
+    "astro": "^7"
+  },
   "optionalDependencies": {
     "rxjs": "7.8.1"
   }

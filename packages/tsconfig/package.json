@@ -14,12 +14,14 @@
     "./base.json": "./base.json",
     "./node.json": "./node.json",
     "./browser.json": "./browser.json",
+    "./astro.json": "./astro.json",
     "./package.json": "./package.json"
   },
   "files": [
     "base.json",
     "node.json",
-    "browser.json"
+    "browser.json",
+    "astro.json"
   ],
   "publishConfig": {
     "access": "public"

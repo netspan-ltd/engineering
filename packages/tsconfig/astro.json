@@ -1,0 +1,12 @@
+// Astro environment overlay — base strict family + base module/moduleResolution preserved; adds env/lib + justified Astro jsx (jsx:preserve, jsxImportSource:astro) only; does NOT establish type-aware ESLint for inline client scripts; changing module/moduleResolution needs a separate owner decision.
+{
+  "extends": "./base.json",
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "jsx": "preserve",
+    // With jsx: preserve, this selects Astro's JSX namespace for template type-checking.
+    // The 03-02 compiler fixtures will verify this.
+    "jsxImportSource": "astro"
+  }
+}

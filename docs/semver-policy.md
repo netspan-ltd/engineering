@@ -21,16 +21,16 @@ the change and its version impact. The gate never updates baselines automaticall
 
 ## Exported subpaths
 
-These are the E03 interfaces defined by the [packaging ADR](adr/0001-packaging-and-peer-isolation.md).
+The [packaging ADR](adr/0001-packaging-and-peer-isolation.md) defines the package boundaries.
 
-| Package                    | E03 exported subpaths                                                                                         |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `@netspan/eslint-config`   | `.` (base, including `restrictImports`), `./typescript`, `./node`, `./browser`, `./testing`, `./package.json` |
-| `@netspan/prettier-config` | `.`, `./package.json`                                                                                         |
-| `@netspan/tsconfig`        | `.` (alias for `./base.json`), `./base.json`, `./node.json`, `./browser.json`, `./package.json`               |
+| Package                    | Exported subpaths                                                                                                        |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `@netspan/eslint-config`   | `.` (base, including `restrictImports`), `./typescript`, `./node`, `./browser`, `./testing`, `./astro`, `./package.json` |
+| `@netspan/prettier-config` | `.`, `./astro`, `./package.json`                                                                                         |
+| `@netspan/tsconfig`        | `.` (alias for `./base.json`), `./base.json`, `./node.json`, `./browser.json`, `./astro.json`, `./package.json`          |
 
-The ESLint and Prettier `./astro` subpaths and TypeScript `./astro.json` are future E04
-interfaces. All three packages are private and unpublished.
+The ESLint and Prettier `./astro` subpaths and TypeScript `./astro.json` are additive,
+opt-in interfaces introduced in E04. All three packages are private and unpublished.
 
 ## Tested tuple
 

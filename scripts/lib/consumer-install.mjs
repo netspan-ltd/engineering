@@ -5,7 +5,12 @@ import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
 
 import { packConsumerArtifacts, root } from './consumer-artifacts.mjs';
-import { approvedConsumerLock, consumerSeed, readConsumerLock } from './consumer-lock.mjs';
+import {
+  approvedConsumerLock,
+  consumerSeed,
+  readConsumerLock,
+  requiredPeerEntries,
+} from './consumer-lock.mjs';
 
 const install = ['install', '--ignore-scripts', '--ignore-pnpmfile'];
 const exampleFiles = {
@@ -18,7 +23,9 @@ const exampleFiles = {
 export function prepareConsumer(temp, pnpm) {
   const artifacts = packConsumerArtifacts(join(temp, 'artifacts'), pnpm);
   const approved = approvedConsumerLock();
-  const peers = Object.assign({}, ...artifacts.map(({ manifest }) => manifest.peerDependencies));
+  const peers = Object.fromEntries(
+    artifacts.flatMap(({ manifest }) => requiredPeerEntries(manifest)),
+  );
   const nodeTypesMajor =
     approved.importers['.'].devDependencies['@types/node'].version.split('.')[0];
   const expected = consumerSeed(

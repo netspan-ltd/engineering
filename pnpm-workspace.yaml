@@ -4,6 +4,9 @@ engineStrict: true
 minimumReleaseAge: 1440
 trustPolicy: no-downgrade
 strictPeerDependencies: true
+# Never auto-install unmet peers (including optional peers); keep the explicit-approval
+# dependency model so optional peers are introduced only where a package legitimately needs them.
+autoInstallPeers: false
 hoist: false
 # The runner's install/install:frozen operations enforce lifecycle suppression via --ignore-scripts.
 # strictDepBuilds and allowBuilds provide defense in depth.

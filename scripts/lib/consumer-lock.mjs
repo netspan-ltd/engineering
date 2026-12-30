@@ -32,6 +32,12 @@ export function readConsumerLock(path) {
   return { lock: documents[0], bytes };
 }
 
+export function requiredPeerEntries(manifest) {
+  return Object.entries(manifest.peerDependencies ?? {}).filter(
+    ([name]) => manifest.peerDependenciesMeta?.[name]?.optional !== true,
+  );
+}
+
 export function consumerSeed(approved, ranges, artifacts) {
   const rootDev = approved.importers['.'].devDependencies;
   const tools = Object.fromEntries(
@@ -46,7 +52,11 @@ export function consumerSeed(approved, ranges, artifacts) {
       const { name } = manifest;
       assert.deepEqual(rootDev[name], { specifier: 'workspace:*', version: `link:${dir}` });
       const file = `file:../artifacts/${filename}`;
-      const declarations = { ...manifest.dependencies, ...manifest.peerDependencies };
+      const peers = requiredPeerEntries(manifest);
+      // With peer auto-install disabled, workspace importers record only direct dependencies.
+      const declarations = { ...manifest.dependencies };
+      if (approved.settings.autoInstallPeers)
+        Object.assign(declarations, Object.fromEntries(peers));
       const workspace = approved.importers[dir].dependencies ?? {};
       assert.deepEqual(
         Object.fromEntries(
@@ -56,8 +66,12 @@ export function consumerSeed(approved, ranges, artifacts) {
         `${name} tracked importer's declared dependencies and peers`,
       );
       const dependencies = Object.fromEntries(
-        Object.entries(workspace).map(([dep, { version }]) => [dep, version]),
+        peers.map(([peer, range]) => {
+          assert.equal(tools[peer]?.specifier, range, `${name} consumer peer range for ${peer}`);
+          return [peer, tools[peer].version];
+        }),
       );
+      for (const [dep, { version }] of Object.entries(workspace)) dependencies[dep] = version;
       return [name, { file, version: manifest.version, dependencies }];
     }),
   );

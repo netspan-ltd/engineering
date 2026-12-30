@@ -22,6 +22,8 @@ export const DEV_ONLY_EXCEPTIONS = new Map([
   ['lightningcss-linux-x64-gnu', 'MPL-2.0'],
   ['spdx-license-ids', 'CC0-1.0'],
   ['spdx-exceptions', 'CC-BY-3.0'],
+  ['axe-core', 'MPL-2.0'],
+  ['language-subtag-registry', 'CC0-1.0'],
 ]);
 
 export function isLicenceAllowed(expr, allowSet) {

@@ -402,7 +402,25 @@ it(
       const { pnpm, env, offline } = controlledPnpm(temp);
       const consumer = prepareConsumer(temp, pnpm);
       const { artifacts, approved, expected, cwd } = consumer;
+      const optionalAstroPeers = [
+        'astro',
+        'eslint-plugin-astro',
+        'astro-eslint-parser',
+        'eslint-plugin-jsx-a11y-x',
+        'prettier-plugin-astro',
+      ];
+      const { devDependencies } = JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8'));
+      for (const peer of optionalAstroPeers) {
+        expect(devDependencies).not.toHaveProperty(peer);
+      }
       const { lock, bytes } = resolveConsumerLock(pnpm, consumer, { offline });
+      const lockedPackageIds = Object.keys(lock.packages);
+      for (const peer of optionalAstroPeers) {
+        expect(
+          lockedPackageIds.some((id) => id.startsWith(`${peer}@`)),
+          peer,
+        ).toBe(false);
+      }
       assertConsumerClosure(lock, approved, expected);
       checkNegativeControls(lock, approved, expected, artifacts[0]);
       execFileSync(process.execPath, [join(root, 'scripts/check-security.mjs'), 'local'], {
