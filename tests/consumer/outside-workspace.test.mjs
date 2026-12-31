@@ -595,10 +595,21 @@ it(
 
 it(
   'installs and runs the Astro example outside the workspace from a fresh consumer resolve',
-  { timeout: 180_000 },
+  { timeout: 300_000 },
   () => {
     withConsumerTemp((temp) => {
-      const { pnpm, env, offline } = controlledPnpm(temp);
+      // The Astro consumer's own frozen install must run against a store that no earlier operation has
+      // warmed, so that removing { offline } from the production installConsumer call below genuinely
+      // breaks verification. Use the provisioned/guarded store when a provision dir is set OR offline
+      // is declared, so a declared-offline run with no provisioned store still fails closed in
+      // controlledPnpm (as the Node consumer does). Otherwise resolve online against a fresh per-run
+      // store that nothing has pre-populated.
+      const useProvisionedStore =
+        process.env.NETSPAN_CONSUMER_PROVISION_DIR !== undefined ||
+        process.env.npm_config_offline === 'true';
+      const { pnpm, env, offline } = useProvisionedStore
+        ? controlledPnpm(temp)
+        : controlledPnpm(temp, { populate: join(temp, 'astro-store') });
       const consumer = prepareConsumer(temp, pnpm, 'astro');
       const { artifacts, expected, cwd } = consumer;
       const exportsBySubpath = {
@@ -681,10 +692,19 @@ it(
         delete withSharp.ignoredOptionalDependencies;
         writeFileSync(join(sharpCwd, 'pnpm-workspace.yaml'), stringify(withSharp));
         const sharpConsumer = { cwd: sharpCwd, lockPath: join(sharpCwd, 'pnpm-lock.yaml') };
-        const { bytes: sharpBytes, lock: sharpLock } = resolveFreshConsumer(pnpm, sharpConsumer);
+        // Run this cache-warming control on its OWN isolated store. It resolves the full Astro closure
+        // (plus sharp), so sharing the main store would populate the Astro tarballs and mask the
+        // production install's dependence on online mode.
+        const sharpStore = join(temp, 'sharp-store');
+        mkdirSync(sharpStore);
+        const { pnpm: sharpPnpm } = controlledPnpm(sharpStore, { populate: sharpStore });
+        const { bytes: sharpBytes, lock: sharpLock } = resolveFreshConsumer(
+          sharpPnpm,
+          sharpConsumer,
+        );
         expect(Object.keys(sharpLock.packages).some((id) => sharpFamily.test(id))).toBe(true);
-        installConsumer(pnpm, sharpConsumer, sharpBytes, { offline: false });
-        const sharpLicences = collectLicences((args) => JSON.parse(pnpm(args, sharpCwd)));
+        installConsumer(sharpPnpm, sharpConsumer, sharpBytes, { offline: false });
+        const sharpLicences = collectLicences((args) => JSON.parse(sharpPnpm(args, sharpCwd)));
         const sharpResult = checkLicences(sharpLicences);
         expect(sharpResult.ok).toBe(false);
         expect(sharpResult.failures.some(({ name }) => name.startsWith('@img/'))).toBe(true);
@@ -708,13 +728,25 @@ it(
             stderr: 'Failed to request the audit endpoint',
           })).ok,
         ).toBe(false);
+        // Negative control: a CLEAN audit report with a non-zero exit is still rejected. This isolates
+        // the exit-status check specifically -- a variant that ignored the exit code would wrongly
+        // accept this clean-looking body.
+        expect(
+          checkRegistryAudit(() => ({
+            status: 1,
+            stdout: JSON.stringify({
+              metadata: { vulnerabilities: { info: 0, low: 0, moderate: 0, high: 0, critical: 0 } },
+            }),
+            stderr: '',
+          })).ok,
+        ).toBe(false);
       }
 
       execFileSync(process.execPath, [join(root, 'scripts/check-security.mjs'), 'local'], {
         cwd: root,
         env: { ...env, SECRET_PATTERNS: join(root, 'scripts/secret-patterns.txt') },
       });
-      installConsumer(pnpm, consumer, bytes);
+      installConsumer(pnpm, consumer, bytes, { offline });
       const installed = readdirSync(join(cwd, 'node_modules', '.pnpm'));
       expect(installed.filter((entry) => /^(?:sharp@|@img[+/])/.test(entry))).toEqual([]);
 

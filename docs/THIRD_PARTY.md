@@ -100,7 +100,9 @@ withConsumerTemp((temp) => {
 
 The Astro version of the script uses `prepareConsumer(temp, pnpm, 'astro')` and `resolveFreshConsumer`,
 resolving the consumer's own documented policy (the `svgo@4.1.0>css-select` security override and the
-`sharp` exclusion) rather than the monorepo seed. It needs a provisioned pnpm store and reports 351
+`sharp` exclusion) rather than the monorepo seed, installing with the same offline mode in which it
+resolves: run online it installs from the network, and it needs the provisioned pnpm store only for
+offline verification. It reports 351
 names and 379 versions; the name count is stable, while the transitive version count is a point-in-time
 snapshot of the fresh resolution.
 
@@ -113,7 +115,7 @@ withConsumerTemp((temp) => {
   const { pnpm, offline } = controlledPnpm(temp);
   const consumer = prepareConsumer(temp, pnpm, 'astro');
   const { bytes } = resolveFreshConsumer(pnpm, consumer, { offline });
-  installConsumer(pnpm, consumer, bytes);
+  installConsumer(pnpm, consumer, bytes, { offline });
   const { full } = collectLicences((args) => JSON.parse(pnpm(args, consumer.cwd)));
   const external = full.filter(({ name }) => name.startsWith('@netspan/') === false);
   console.log(new Set(external.map(({ name }) => name)).size, 'names', external.length, 'versions');
@@ -125,7 +127,7 @@ withConsumerTemp((temp) => {
 
 Licence coverage of the published packages' required peers is a mandatory property, separate from the production inventory. That inventory does not include every required peer: `prettier`, required by `@netspan/prettier-config`, is absent from it. The external consumer closure is resolved with the required peers (`eslint`, `typescript`, `prettier`) and the approved tool set, and the consumer test licence-checks what it installs. All 97 names currently have base-allowlist licences: MIT 72, Apache-2.0 12, ISC 5, BSD-2-Clause 5, BlueOak-1.0.0 2 and BSD-3-Clause 1.
 
-The outside-workspace consumer test now uses `requiredProductionClosure` in `scripts/lib/consumer-lock.mjs` to compute the packed configs' required-peer production closure. It follows each config's production dependencies and required peers (`eslint`, `prettier` and `typescript`), then traverses dependency and optional-dependency edges while excluding the configs' optional peers (`astro` and its ESLint/Prettier plugins) and any optional peers reached transitively. The test applies the production policy to every package in the closure, allowing only base-allowlist licences and rejecting named development-only exceptions. All 94 names across 98 versions pass. The licence counts by package version are MIT 72, Apache-2.0 13, ISC 5, BSD-2-Clause 5, BlueOak-1.0.0 2 and BSD-3-Clause 1.
+The outside-workspace consumer test now uses `requiredProductionClosure` in `scripts/lib/consumer-lock.mjs` to compute the packed configs' required-peer production closure. It starts from each config's production dependencies and resolved required peers (`eslint`, `prettier` and `typescript`); the configs' own optional peers (`astro` and its ESLint/Prettier plugins) are not roots. It then follows each reached package's dependency and optional-dependency edges transitively, so an optional peer that a required package resolves transitively (for example `fdir`'s `picomatch`) is included. The closure over-includes rather than under-includes, so there is no enforcement gap. The test applies the production policy to every package in the closure, allowing only base-allowlist licences and rejecting named development-only exceptions. All 94 names across 98 versions pass. The licence counts by package version are MIT 72, Apache-2.0 13, ISC 5, BSD-2-Clause 5, BlueOak-1.0.0 2 and BSD-3-Clause 1.
 
 Two negative controls verify the boundary. The first confirms that the full Astro consumer closure contains `axe-core` (MPL-2.0) through the optional accessibility peer and that the required-peer closure excludes it and every other development-only exception name. The second passes a synthetic MPL-2.0 package through the same enforcement helper and confirms that it is rejected.
 

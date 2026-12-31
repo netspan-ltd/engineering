@@ -64,10 +64,14 @@ evidence. Record the digest emitted by `provision-pnpm.mjs --consumer-provision-
 provisioning host and supply it to the sandbox as `NETSPAN_CONSUMER_PROVISION_MANIFEST_SHA256`.
 Offline consumer verification fails closed unless that value is a lowercase 64-character
 hexadecimal SHA-256 that matches the manifest. Verification checks the recorded inputs as it
-copies them to scratch and uses the candidate's approved lock to validate the resolved consumer
-closure before the offline frozen install. Offline consumer verification replays the host's recorded
-`minimumReleaseAge` and `trustPolicy` verdict via `cache/lockfile-verified.jsonl`. That verdict is
-computed on the provisioning host with registry access. Registry audit and applicable provenance
+copies them to scratch. For the non-Astro (Node) consumer it uses the candidate's approved lock
+to validate the resolved consumer closure before the offline frozen install, and replays the
+host's recorded `minimumReleaseAge` and `trustPolicy` verdict via `cache/lockfile-verified.jsonl`.
+That verdict is computed on the provisioning host with registry access. The documented Astro consumer
+instead resolves from its own documented `pnpm-workspace.yaml` policy, without the approved-lock
+validation; pnpm's default `minimumReleaseAge` still applies to its lock and no `trustPolicy` is
+configured. Its installed closure is licence-checked during offline verification, but its registry
+advisory audit runs online only and is skipped offline. Registry audit and applicable provenance
 checks remain the authoritative verification gates for advisory and provenance results.
 
 The consumer test then runs ESLint, Prettier and TypeScript against the example below.
