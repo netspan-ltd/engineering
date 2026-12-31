@@ -59,6 +59,17 @@ overrides can still introduce environment-specific types. These profiles set com
 and lint globals. Runtime availability, graph isolation, and bundler behaviour require their
 own checks.
 
+### Astro projects
+
+Use `@netspan/eslint-config/astro`, `@netspan/prettier-config/astro` and
+`@netspan/tsconfig/astro.json` to opt into the Astro profiles. Consumers supply the optional
+peers for the Astro ESLint and Prettier subpaths they use. The ESLint subpath uses `astro`,
+`astro-eslint-parser`, `eslint-plugin-astro` and `eslint-plugin-jsx-a11y-x`. The Prettier
+subpath uses `prettier-plugin-astro`. The outside-workspace Astro consumer in [astro.md](astro.md) documents the consumer's own `pnpm-workspace.yaml` policy: the `sharp`-free profile (`ignoredOptionalDependencies: ['sharp']`) and the `svgo@4.1.0>css-select` security override that pulls patched `domutils`.
+
+The E04 fixture exercised Astro 7.5.4 on Node 26.15.1 with Tailwind 4.3.5 as an opt-in variant.
+See the [Astro consumer example](astro.md) for the complete files and verification limits.
+
 ## Override a rule deliberately
 
 The README's Node example limits its `eqeqeq` override to `src/legacy.ts`. That boundary

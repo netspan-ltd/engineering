@@ -45,13 +45,16 @@ The owner also approved two development-only exceptions that are bound to exact 
 
 ## Dependency closures and verification
 
-Three closures are checked. They are different sets and are not equivalent.
+The table lists four separately measured closures.
 
-| Closure           | Names | Versions | Contents                                                             |
-| ----------------- | ----: | -------: | -------------------------------------------------------------------- |
-| Full development  |   416 |      443 | Everything the monorepo installs, including the Astro test fixture   |
-| Production        |    94 |       98 | The workspace's `--prod` inventory                                   |
-| External consumer |    97 |      101 | A non-Astro consumer of the packed packages, outside this repository |
+| Closure           | Names | Versions | Contents                                                                                   |
+| ----------------- | ----: | -------: | ------------------------------------------------------------------------------------------ |
+| Full development  |   416 |      443 | Everything the monorepo installs, including the Astro test fixture                         |
+| Production        |    94 |       98 | The workspace's `--prod` inventory                                                         |
+| External consumer |    97 |      101 | A non-Astro consumer of the packed packages, outside this repository                       |
+| Astro consumer    |   351 |      379 | An Astro consumer of the packed packages (sharp-excluded profile), outside this repository |
+
+The [documented sharp-free profile](astro.md) excludes Astro's optional `sharp` image optimizer through `ignoredOptionalDependencies: ['sharp']` in the consumer's own `pnpm-workspace.yaml`, and the verified closure contains no `sharp` or `@img/*` packages. Consumers who require sharp-based image optimization must vet that closure themselves because it falls outside the verified profile. The native `@img/*` family pulled in by `sharp@0.35.x` includes `@img/sharp-libvips-*` and `@img/sharp-wasm32` under LGPL-3.0-or-later, a licence outside the current policy. A negative control in the consumer test confirms that the approval predicate rejects the closure resolved with `sharp` included.
 
 The production inventory has base-allowlist licences only. The licence gate fails closed if a development-only exception appears in it.
 
@@ -72,11 +75,11 @@ pnpm -r licenses list --json
 pnpm -r licenses list --prod --json
 # Development closure without the Astro test fixture
 pnpm -r --filter '!@netspan-fixture/astro-site' licenses list --json
-# External consumer closure: the gate
+# External and Astro consumer closures: the gate
 pnpm exec vitest run tests/consumer/outside-workspace.test.mjs
 ```
 
-The consumer gate does not print its size. This script resolves and installs the same consumer and prints it. Like the test, it needs a provisioned pnpm store.
+The consumer gate does not print closure sizes. This script resolves and installs the non-Astro consumer and reports 97 names and 101 versions. Like the test, it needs a provisioned pnpm store.
 
 ```sh
 node --input-type=module --eval "
@@ -95,11 +98,41 @@ withConsumerTemp((temp) => {
 "
 ```
 
+The Astro version of the script uses `prepareConsumer(temp, pnpm, 'astro')` and `resolveFreshConsumer`,
+resolving the consumer's own documented policy (the `svgo@4.1.0>css-select` security override and the
+`sharp` exclusion) rather than the monorepo seed. It needs a provisioned pnpm store and reports 351
+names and 379 versions; the name count is stable, while the transitive version count is a point-in-time
+snapshot of the fresh resolution.
+
+```sh
+node --input-type=module --eval "
+import { collectLicences } from './scripts/check-security.mjs';
+import { controlledPnpm, withConsumerTemp } from './scripts/lib/consumer-artifacts.mjs';
+import { installConsumer, prepareConsumer, resolveFreshConsumer } from './scripts/lib/consumer-install.mjs';
+withConsumerTemp((temp) => {
+  const { pnpm, offline } = controlledPnpm(temp);
+  const consumer = prepareConsumer(temp, pnpm, 'astro');
+  const { bytes } = resolveFreshConsumer(pnpm, consumer, { offline });
+  installConsumer(pnpm, consumer, bytes);
+  const { full } = collectLicences((args) => JSON.parse(pnpm(args, consumer.cwd)));
+  const external = full.filter(({ name }) => name.startsWith('@netspan/') === false);
+  console.log(new Set(external.map(({ name }) => name)).size, 'names', external.length, 'versions');
+});
+"
+```
+
 ### Required-peer production licence coverage
 
 Licence coverage of the published packages' required peers is a mandatory property, separate from the production inventory. That inventory does not include every required peer: `prettier`, required by `@netspan/prettier-config`, is absent from it. The external consumer closure is resolved with the required peers (`eslint`, `typescript`, `prettier`) and the approved tool set, and the consumer test licence-checks what it installs. All 97 names currently have base-allowlist licences: MIT 72, Apache-2.0 12, ISC 5, BSD-2-Clause 5, BlueOak-1.0.0 2 and BSD-3-Clause 1.
 
-The consumer test applies the development policy, so it would accept a named development-only exception there. Applying the production policy to the required-peer closure is a required improvement before E04 phase acceptance. This closure also omits the optional Astro peers, so it does not establish what an Astro consumer resolves.
+The outside-workspace consumer test now uses `requiredProductionClosure` in `scripts/lib/consumer-lock.mjs` to compute the packed configs' required-peer production closure. It follows each config's production dependencies and required peers (`eslint`, `prettier` and `typescript`), then traverses dependency and optional-dependency edges while excluding the configs' optional peers (`astro` and its ESLint/Prettier plugins) and any optional peers reached transitively. The test applies the production policy to every package in the closure, allowing only base-allowlist licences and rejecting named development-only exceptions. All 94 names across 98 versions pass. The licence counts by package version are MIT 72, Apache-2.0 13, ISC 5, BSD-2-Clause 5, BlueOak-1.0.0 2 and BSD-3-Clause 1.
+
+Two negative controls verify the boundary. The first confirms that the full Astro consumer closure contains `axe-core` (MPL-2.0) through the optional accessibility peer and that the required-peer closure excludes it and every other development-only exception name. The second passes a synthetic MPL-2.0 package through the same enforcement helper and confirms that it is rejected.
+
+The outside-workspace Astro consumer is built from the example in `docs/astro.md`, resolved fresh from
+its own documented policy (the `svgo@4.1.0>css-select` override, which pulls patched `domutils@4.1.2`,
+and the `sharp` exclusion), and installed frozen from that resolution. It establishes the wider
+sharp-excluded profile at 351 names across 379 installed versions.
 
 ## Required third-party notices (R02)
 

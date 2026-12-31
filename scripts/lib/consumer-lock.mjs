@@ -38,7 +38,7 @@ export function requiredPeerEntries(manifest) {
   );
 }
 
-const baseId = (snapshotId) => snapshotId.split('(')[0];
+export const baseId = (snapshotId) => snapshotId.split('(')[0];
 const idName = (id) => id.slice(0, id.indexOf('@', 1));
 
 function optionalPeerNames(approved, id) {
@@ -130,11 +130,16 @@ function consumerContext(approved, roots) {
   return { absent, snapshots };
 }
 
-export function consumerSeed(approved, ranges, artifacts) {
-  const rootDev = approved.importers['.'].devDependencies;
+export function consumerSeed(approved, ranges, artifacts, { importers = ['.'] } = {}) {
+  const approvedTools = {};
+  // Apply the root last so workspace links retain their root-relative form.
+  for (const importer of [...importers.filter((name) => name !== '.'), '.']) {
+    const { dependencies, devDependencies } = approved.importers[importer];
+    Object.assign(approvedTools, dependencies, devDependencies);
+  }
   // The consumer's direct inputs: its tools and the dependencies of the packed packages.
   const roots = [
-    ...Object.keys(ranges).map((name) => `${name}@${rootDev[name].version}`),
+    ...Object.keys(ranges).map((name) => `${name}@${approvedTools[name].version}`),
     ...artifacts.flatMap(({ dir }) =>
       Object.entries(approved.importers[dir].dependencies ?? {}).map(
         ([name, { version }]) => `${name}@${version}`,
@@ -145,14 +150,14 @@ export function consumerSeed(approved, ranges, artifacts) {
   const tools = Object.fromEntries(
     Object.entries(ranges).map(([name, specifier]) => [
       name,
-      { specifier, version: withoutPeers(rootDev[name].version, absent) },
+      { specifier, version: withoutPeers(approvedTools[name].version, absent) },
     ]),
   );
 
   const locals = Object.fromEntries(
     artifacts.map(({ dir, filename, manifest }) => {
       const { name } = manifest;
-      assert.deepEqual(rootDev[name], { specifier: 'workspace:*', version: `link:${dir}` });
+      assert.deepEqual(approvedTools[name], { specifier: 'workspace:*', version: `link:${dir}` });
       const file = `file:../artifacts/${filename}`;
       const peers = requiredPeerEntries(manifest);
       // With peer auto-install disabled, workspace importers record only direct dependencies.
@@ -176,7 +181,16 @@ export function consumerSeed(approved, ranges, artifacts) {
       for (const [dep, { version }] of Object.entries(workspace)) {
         dependencies[dep] = withoutPeers(version, absent);
       }
-      return [name, { file, version: manifest.version, dependencies }];
+      // pnpm records explicitly satisfied optional peers separately from required edges.
+      const optionalDependencies = Object.fromEntries(
+        Object.keys(manifest.peerDependencies ?? {})
+          .filter((peer) => manifest.peerDependenciesMeta?.[peer]?.optional === true && tools[peer])
+          .map((peer) => [peer, tools[peer].version]),
+      );
+      const local = { file, version: manifest.version, dependencies };
+      if (Object.keys(optionalDependencies).length)
+        local.optionalDependencies = optionalDependencies;
+      return [name, local];
     }),
   );
 
@@ -190,6 +204,76 @@ export function consumerSeed(approved, ranges, artifacts) {
     snapshots: { ...approved.snapshots, ...snapshots },
   };
   return { tools, locals, snapshots, seed };
+}
+
+export function requiredProductionClosure(lock, { locals }) {
+  // Each local's dependency map already includes its resolved required peers.
+  const pending = Object.values(locals).flatMap(({ dependencies }) =>
+    Object.entries(dependencies).map(([name, version]) => `${name}@${version}`),
+  );
+  const reached = new Set();
+  while (pending.length) {
+    const id = pending.pop();
+    if (reached.has(id)) continue;
+    const snapshot = lock.snapshots?.[id];
+    assert.ok(snapshot, `Missing dependency snapshot for ${id}`);
+    assert.ok(lock.packages?.[baseId(id)], `Missing package record for ${id}`);
+    reached.add(id);
+    for (const field of dependencyFields) {
+      for (const [name, version] of Object.entries(snapshot[field] ?? {})) {
+        pending.push(`${name}@${version}`);
+      }
+    }
+  }
+  return reached;
+}
+
+export function assertPatchedDependency(lock, name, minVersion) {
+  const prefix = `${name}@`;
+  const compare = (a, b) => {
+    const pa = a.split('.').map(Number);
+    const pb = b.split('.').map(Number);
+    for (let index = 0; index < 3; index += 1) {
+      const diff = (pa[index] ?? 0) - (pb[index] ?? 0);
+      if (diff !== 0) return diff;
+    }
+    return 0;
+  };
+  const found = Object.keys(lock.packages ?? {})
+    .filter((id) => id.startsWith(prefix) && /^[0-9]/.test(id.slice(prefix.length)))
+    .map((id) => id.slice(prefix.length));
+  assert.ok(found.length > 0, `Expected ${name} in the resolved closure`);
+  for (const version of found) {
+    assert.ok(
+      compare(version, minVersion) >= 0,
+      `${name}@${version} is below the patched minimum ${minVersion}`,
+    );
+  }
+  return found;
+}
+
+export function assertRegistrySources(lock, { locals }) {
+  const localIds = new Set(Object.entries(locals).map(([name, local]) => `${name}@${local.file}`));
+  for (const [id, metadata] of Object.entries(lock.packages ?? {})) {
+    const resolution = metadata.resolution ?? {};
+    if (localIds.has(id)) {
+      const { integrity, tarball, ...extra } = resolution;
+      assert.deepEqual(extra, {}, `Unexpected local resolution source for ${id}`);
+      assert.ok(
+        typeof tarball === 'string' && tarball.startsWith('file:'),
+        `Unexpected local tarball for ${id}`,
+      );
+      assert.match(integrity, sri, `Missing or invalid tarball integrity for ${id}`);
+    } else {
+      assert.ok(!id.startsWith('@netspan/'), `Unexpected registry source for local package ${id}`);
+      assert.deepEqual(
+        Object.keys(resolution),
+        ['integrity'],
+        `Unexpected resolution source for ${id}`,
+      );
+      assert.match(resolution.integrity, sri, `Missing or invalid integrity for ${id}`);
+    }
+  }
 }
 
 function assertRegistryPackage(id, metadata, approved) {

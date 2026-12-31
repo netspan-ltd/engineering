@@ -1,0 +1,32 @@
+{
+  "$comment": "Initial E04 representative Astro lint diagnostics baseline (rule ids per invalid fixture; messages/versions omitted). Manual reviewed rebaseline (no auto-rebaseline).",
+  "snapshot": {
+    "anchor-invalid.astro": [
+      "astro/jsx-a11y/anchor-is-valid"
+    ],
+    "aria-props.astro": [
+      "astro/jsx-a11y/aria-props"
+    ],
+    "conflicting-directives.astro": [
+      "astro/no-conflict-set-directives"
+    ],
+    "explicit-any-script.astro": [
+      "@typescript-eslint/no-explicit-any"
+    ],
+    "floating-promise.astro": [
+      "@typescript-eslint/no-floating-promises"
+    ],
+    "img-no-alt.astro": [
+      "astro/jsx-a11y/alt-text"
+    ],
+    "missing-required-prop.astro": [],
+    "mistyped-prop.astro": [],
+    "unclosed-div.astro": [],
+    "unsafe-browser-import.astro": [
+      "@typescript-eslint/no-restricted-imports"
+    ],
+    "unsafe-member-frontmatter.astro": [
+      "@typescript-eslint/no-unsafe-assignment"
+    ]
+  }
+}

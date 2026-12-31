@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
@@ -135,9 +136,10 @@ async function provisionInstallPolicyWrapper(store) {
 async function provisionConsumer(directory) {
   assertPackageManagerIdentity();
   const { controlledPnpm, withConsumerTemp } = await import('./lib/consumer-artifacts.mjs');
-  const { installConsumer, prepareConsumer, resolveConsumerLock } =
+  const { installConsumer, prepareConsumer, resolveConsumerLock, resolveFreshConsumer } =
     await import('./lib/consumer-install.mjs');
-  const { assertConsumerClosure } = await import('./lib/consumer-lock.mjs');
+  const { assertConsumerClosure, assertPatchedDependency } =
+    await import('./lib/consumer-lock.mjs');
   const { sealConsumerProvision } = await import('./lib/consumer-provision.mjs');
 
   const target = resolve(directory);
@@ -150,6 +152,19 @@ async function provisionConsumer(directory) {
       const consumer = prepareConsumer(temp, pnpm);
       const { lock, bytes } = resolveConsumerLock(pnpm, consumer, { populate: true });
       assertConsumerClosure(lock, consumer.approved, consumer.expected);
+      installConsumer(pnpm, consumer, bytes, { offline: false });
+    });
+    withConsumerTemp((temp) => {
+      const { pnpm } = controlledPnpm(temp, { populate: stage });
+      const consumer = prepareConsumer(temp, pnpm, 'astro');
+      const { lock, bytes } = resolveFreshConsumer(pnpm, consumer);
+      assertPatchedDependency(lock, 'domutils', '4.1.0');
+      const sharpFamily = /^(?:sharp@|@img\/)/;
+      assert.deepEqual(
+        Object.keys(lock.packages).filter((id) => sharpFamily.test(id)),
+        [],
+        'Provisioned Astro consumer must exclude sharp',
+      );
       installConsumer(pnpm, consumer, bytes, { offline: false });
     });
     const digest = sealConsumerProvision(stage, root);

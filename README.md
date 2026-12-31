@@ -76,6 +76,9 @@ For a standalone `test:coverage` run, `NETSPAN_COVERAGE_DIR` overrides the defau
 destination. When setting it manually, use a dedicated, empty directory because Vitest clears the
 reports directory before writing.
 
+For Astro projects, see the [Astro consumer example](docs/astro.md). The E04 fixture exercised
+Astro 7.5.4 on Node 26.15.1 with Tailwind 4.3.5 as an opt-in variant.
+
 ## Node consumer example
 
 The four files below show how a Node consumer configures and uses the packages. To run the example
