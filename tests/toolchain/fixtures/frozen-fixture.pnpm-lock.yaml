@@ -178,9 +178,15 @@ snapshots:
 lockfileVersion: '9.0'
 
 settings:
-  autoInstallPeers: true
+  autoInstallPeers: false
   excludeLinksFromLockfile: false
+
+overrides:
+  svgo@4.1.0>css-select: 7.0.0
 
 importers:
 
   .: {}
+
+ignoredOptionalDependencies:
+  - sharp

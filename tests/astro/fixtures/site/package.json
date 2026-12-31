@@ -1,0 +1,23 @@
+{
+  "name": "@netspan-fixture/astro-site",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "astro": "7.5.4",
+    "@astrojs/check": "0.9.12",
+    "tailwindcss": "4.3.5",
+    "@tailwindcss/vite": "4.3.5",
+    "typescript": "6.0.3",
+    "eslint": "10.17.0",
+    "prettier": "3.10.3",
+    "astro-eslint-parser": "3.2.0",
+    "eslint-plugin-astro": "3.2.3",
+    "eslint-plugin-jsx-a11y-x": "0.2.1",
+    "prettier-plugin-astro": "1.1.2",
+    "prettier-plugin-tailwindcss": "0.8.1",
+    "@netspan/eslint-config": "workspace:*",
+    "@netspan/prettier-config": "workspace:*",
+    "@netspan/tsconfig": "workspace:*"
+  }
+}

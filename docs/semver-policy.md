@@ -21,20 +21,23 @@ the change and its version impact. The gate never updates baselines automaticall
 
 ## Exported subpaths
 
-These are the E03 interfaces defined by the [packaging ADR](adr/0001-packaging-and-peer-isolation.md).
+The [packaging ADR](adr/0001-packaging-and-peer-isolation.md) defines the package boundaries.
 
-| Package                    | E03 exported subpaths                                                                                         |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `@netspan/eslint-config`   | `.` (base, including `restrictImports`), `./typescript`, `./node`, `./browser`, `./testing`, `./package.json` |
-| `@netspan/prettier-config` | `.`, `./package.json`                                                                                         |
-| `@netspan/tsconfig`        | `.` (alias for `./base.json`), `./base.json`, `./node.json`, `./browser.json`, `./package.json`               |
+| Package                    | Exported subpaths                                                                                                        |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `@netspan/eslint-config`   | `.` (base, including `restrictImports`), `./typescript`, `./node`, `./browser`, `./testing`, `./astro`, `./package.json` |
+| `@netspan/prettier-config` | `.`, `./astro`, `./package.json`                                                                                         |
+| `@netspan/tsconfig`        | `.` (alias for `./base.json`), `./base.json`, `./node.json`, `./browser.json`, `./astro.json`, `./package.json`          |
 
-The ESLint and Prettier `./astro` subpaths and TypeScript `./astro.json` are future E04
-interfaces. All three packages are private and unpublished.
+E04 added `@netspan/eslint-config/astro`, `@netspan/prettier-config/astro` and
+`@netspan/tsconfig/astro.json` as opt-in interfaces. Adding an opt-in export is a minor
+change. Adding, tightening or removing an Astro diagnostic, or changing an Astro overlay
+default, is a major change. All three packages are private and unpublished. See the
+[Astro consumer example](astro.md) for the composition.
 
 ## Tested tuple
 
-E03 uses one development tuple for its tests.
+E03 uses one development tuple for its tests. The Astro profile's documented consumer workspace (the `sharp`-free profile and the `svgo@4.1.0>css-select` security override) is specified in [astro.md](astro.md).
 
 | OS    | Node    | TypeScript | ESLint  | Prettier | Package manager |
 | ----- | ------- | ---------- | ------- | -------- | --------------- |
@@ -42,8 +45,12 @@ E03 uses one development tuple for its tests.
 
 Prettier 3.10.3 is the tested version. The declared peer range is `~3.10.3`. The ESLint config
 declares `eslint@^10.17.0` and TypeScript `>=5.9.3 <6.1.0`. These ranges describe declared
-installation constraints. E05 owns validation of the full matrix, including Node 24 and 22,
-npm and pnpm, and macOS and Windows. See [compatibility targets](COMPATIBILITY.md).
+installation constraints.
+
+E04 exercised Astro 7.5.4, Tailwind 4.3.5 as an opt-in variant, and Node 26.15.1 in the
+Astro fixture. The full compatibility and external-tarball matrix is deferred to E05,
+including npm and pnpm, macOS and Windows, Node 24 and 22, and multiple Astro minors.
+See [compatibility targets](COMPATIBILITY.md).
 
 ## Private artifact provenance
 

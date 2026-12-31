@@ -48,6 +48,47 @@ describe('licence and public security gate', () => {
       }).failures[0].reason,
     ).toBe('unapproved package for restricted licence');
   });
+  const mdnData = (version, license = 'CC0-1.0') => ({ name: 'mdn-data', version, license });
+  const tslib = (version) => ({ name: 'tslib', version, license: '0BSD' });
+
+  // Catches: an emptied or changed approved-version set.
+  it('accepts the version-bound development exceptions at their approved versions', () => {
+    const full = [mdnData('2.0.28'), mdnData('2.27.1'), tslib('2.9.1')];
+    expect(checkLicences({ prod: [], full })).toEqual({ ok: true, failures: [] });
+  });
+  // Catches: devExceptionAllows returning true, or a name losing its version pin.
+  it.each([mdnData('9.9.9'), tslib('9.9.9')])(
+    'fails closed on the unapproved version $name@$version',
+    (record) => {
+      expect(checkLicences({ prod: [], full: [record] })).toEqual({
+        ok: false,
+        failures: [
+          { ...record, reason: 'dev-only exception version not approved: failing closed' },
+        ],
+      });
+    },
+  );
+  // Catches: removal of the production-closure check, which does not use devExceptionAllows.
+  it.each([mdnData('2.0.28'), tslib('2.9.1')])(
+    'rejects the approved exception $name@$version in the production closure',
+    (record) => {
+      expect(checkLicences({ prod: [record], full: [] })).toEqual({
+        ok: false,
+        failures: [
+          { ...record, reason: 'production licence not allowlisted' },
+          { ...record, reason: 'dev-only exception in production closure: failing closed' },
+        ],
+      });
+    },
+  );
+  // Catches: devExceptionAllows returning true, or ignoring the licence paired with the name.
+  it('does not extend an exception to another licence on an approved name and version', () => {
+    const record = mdnData('2.0.28', 'SEE LICENSE IN LICENSE');
+    expect(checkLicences({ prod: [], full: [record] })).toEqual({
+      ok: false,
+      failures: [{ ...record, reason: 'review-required' }],
+    });
+  });
   it('fails closed on unavailable audit or patterns', () => {
     expect(classifyAudit({ reachable: false })).toEqual({
       ok: false,

@@ -1,6 +1,33 @@
 {
-  "$comment": "Initial E03 effective-behaviour baseline for independent review. No prior release.",
+  "$comment": "Initial E03 effective-behaviour baseline for independent review. No prior release. E04 adds the opt-in Astro surface: the astro ESLint profile/probes (processor captured, parser normalised), the prettier.astro export, and the @netspan/tsconfig/astro.json overlay. Manual reviewed rebaseline (no auto-rebaseline).",
   "snapshot": {
+    "astro": {
+      "compilerOptions": {
+        "exactOptionalPropertyTypes": true,
+        "jsx": 1,
+        "jsxImportSource": "astro",
+        "lib": [
+          "lib.es2023.d.ts",
+          "lib.dom.d.ts",
+          "lib.dom.iterable.d.ts"
+        ],
+        "module": 199,
+        "moduleResolution": 99,
+        "noFallthroughCasesInSwitch": true,
+        "noImplicitOverride": true,
+        "noImplicitReturns": true,
+        "noPropertyAccessFromIndexSignature": true,
+        "noUncheckedIndexedAccess": true,
+        "strict": true,
+        "target": 10,
+        "types": [],
+        "useUnknownInCatchVariables": true,
+        "verbatimModuleSyntax": true
+      },
+      "declarations": {
+        "extends": "./base.json"
+      }
+    },
     "base": {
       "compilerOptions": {
         "exactOptionalPropertyTypes": true,

@@ -109,9 +109,12 @@ package-manager lock against the approved graph and runs the missing-lock and fr
 through the normal Engineering runner. The host supplies network isolation during candidate
 verification.
 
-Offline consumer verification replays the provisioning host's recorded `minimumReleaseAge` and
-`trustPolicy` verdict from the provisioned `cache/lockfile-verified.jsonl`. The policy verdict is
-computed with registry access on the trusted provisioning host. Record the SHA-256 emitted there by
+Offline verification of the non-Astro (Node) consumer replays the provisioning host's recorded
+`minimumReleaseAge` and `trustPolicy` verdict from the provisioned `cache/lockfile-verified.jsonl`.
+The policy verdict is computed with registry access on the trusted provisioning host. The documented
+Astro consumer resolves from its own documented `pnpm-workspace.yaml` policy and does not replay that
+recorded verdict; pnpm still applies its default `minimumReleaseAge` to the Astro lock during
+resolution, and no explicit `trustPolicy` is configured. Record the SHA-256 emitted there by
 `provision-pnpm.mjs --consumer-provision-dir` and supply it to the sandbox as
 `NETSPAN_CONSUMER_PROVISION_MANIFEST_SHA256`. Offline consumer verification fails closed unless
 that value is a lowercase 64-character hexadecimal SHA-256 that matches `manifest.json`. The

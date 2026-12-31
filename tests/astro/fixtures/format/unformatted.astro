@@ -1,0 +1,20 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Card from "../components/Card.astro"
+const active    =   true
+const items = [{title: "Alpha", count: 1}]
+---
+<Layout title="Format Fixture">
+      <div class="p-4 text-cyan-600 flex">
+{items.map((item)=><Card title={item.title}    count={item.count}/>)}
+  <p   class="underline sm:p-8 m-0">Total items: {  items.length  }</p>
+          <span class:list={["text-cyan-600 p-2 flex",{"font-bold":active}]}>Synthetic</span>
+</div>
+<script>
+    import {init} from "../scripts/client.js"
+          init(  )
+</script>
+<style>
+p{color:inherit;   margin:0}
+</style>
+</Layout>

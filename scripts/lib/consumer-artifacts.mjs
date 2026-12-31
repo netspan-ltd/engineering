@@ -21,6 +21,7 @@ export const root = fileURLToPath(new URL('../../', import.meta.url));
 const registry = 'https://registry.npmjs.org/';
 
 const packageJson = { './package.json': './package.json' };
+// The E04 additions to the accepted packed contract require independent /cr review.
 const packages = [
   {
     name: '@netspan/eslint-config',
@@ -30,21 +31,48 @@ const packages = [
       globals: '17.15.1',
       'typescript-eslint': '8.77.0',
     },
-    peerDependencies: { eslint: '^10.17.0', typescript: '>=5.9.3 <6.1.0' },
+    peerDependencies: {
+      eslint: '^10.17.0',
+      typescript: '>=5.9.3 <6.1.0',
+      astro: '^7',
+      'eslint-plugin-astro': '~3.2.3',
+      'astro-eslint-parser': '~3.2.0',
+      'eslint-plugin-jsx-a11y-x': '~0.2.1',
+    },
+    peerDependenciesMeta: {
+      astro: { optional: true },
+      'eslint-plugin-astro': { optional: true },
+      'astro-eslint-parser': { optional: true },
+      'eslint-plugin-jsx-a11y-x': { optional: true },
+    },
     exports: {
       '.': './index.js',
       './typescript': './typescript.js',
       './node': './node.js',
       './browser': './browser.js',
       './testing': './testing.js',
+      './astro': './astro.js',
       ...packageJson,
     },
+    files: [
+      'index.js',
+      'typescript.js',
+      'node.js',
+      'browser.js',
+      'testing.js',
+      'astro.js',
+      'globals.js',
+      'imports.js',
+      'architecture.js',
+    ],
   },
   {
     name: '@netspan/prettier-config',
     dir: 'packages/prettier-config',
-    peerDependencies: { prettier: '~3.10.3' },
-    exports: { '.': './index.js', ...packageJson },
+    peerDependencies: { prettier: '~3.10.3', 'prettier-plugin-astro': '~1.1.2' },
+    peerDependenciesMeta: { 'prettier-plugin-astro': { optional: true } },
+    exports: { '.': './index.js', './astro': './astro.js', ...packageJson },
+    files: ['index.js', 'astro.js'],
   },
   {
     name: '@netspan/tsconfig',
@@ -54,8 +82,10 @@ const packages = [
       './base.json': './base.json',
       './node.json': './node.json',
       './browser.json': './browser.json',
+      './astro.json': './astro.json',
       ...packageJson,
     },
+    files: ['base.json', 'node.json', 'browser.json', 'astro.json'],
   },
 ];
 
@@ -71,6 +101,7 @@ export function assertPackedManifest(pkg, manifest) {
   assert.equal(manifest.private, true, `${pkg.name} must stay private`);
   assert.equal(manifest.type, 'module', `${pkg.name} package type`);
   assert.deepEqual(manifest.exports, pkg.exports, `${pkg.name} exported interfaces`);
+  assert.deepEqual(manifest.files, pkg.files, `${pkg.name} packed file allowlist`);
   for (const field of [
     'dependencies',
     'peerDependencies',

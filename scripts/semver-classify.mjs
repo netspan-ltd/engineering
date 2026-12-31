@@ -9,7 +9,7 @@ function isAdditive(path, after) {
     const newProfile = (section === 'scopes' || section === 'probes') && path.length === 3;
     return newProfile || (section === 'probes' && field === 'rules' && after[0] === 0);
   }
-  return tool === 'tsconfig' && path.length === 2;
+  return path.length === 2 && (tool === 'tsconfig' || (tool === 'prettier' && section === 'astro'));
 }
 
 function collectChanges(before, after, path, changes) {

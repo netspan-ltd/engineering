@@ -23,6 +23,8 @@ const cases = [
   ['browser', 'browser/valid/browser-ok.ts', []],
   ['browser', nodeGlobalFixture, [[2580, 2591]]],
   ['browser', domFixture, []],
+  ['astro', 'astro/valid/astro-overlay-ok.ts', []],
+  ['astro', 'astro/invalid/unchecked-index.ts', [[2532, 18048], [4111]]],
 ];
 
 function formatDiagnostics(diagnostics) {
@@ -65,6 +67,33 @@ describe('shared TypeScript config fixtures', () => {
         expect(baseOptions.moduleResolution).toBe(ts.ModuleResolutionKind.NodeNext);
       }
     }
+  });
+
+  it('publishes the Astro overlay target, libs and jsx over the base strict family', () => {
+    const configPath = fileURLToPath(import.meta.resolve('@netspan/tsconfig/astro.json'));
+    const config = ts.readConfigFile(configPath, ts.sys.readFile);
+    expect(config.error, config.error && formatDiagnostics([config.error])).toBeUndefined();
+
+    const { options } = ts.parseJsonConfigFileContent(
+      config.config,
+      ts.sys,
+      dirname(configPath),
+      undefined,
+      configPath,
+    );
+    expect(options.target).toBe(ts.ScriptTarget.ES2023);
+    // TypeScript 6.0 folds dom.iterable into dom and defaults to newer libs, so no fixture can
+    // detect a dropped entry by compiling; the published list is asserted here instead.
+    expect([...options.lib].sort()).toEqual([
+      'lib.dom.d.ts',
+      'lib.dom.iterable.d.ts',
+      'lib.es2023.d.ts',
+    ]);
+    expect(options.jsx).toBe(ts.JsxEmit.Preserve);
+    expect(options.jsxImportSource).toBe('astro');
+    expect(options.strict).toBe(true);
+    expect(options.noUncheckedIndexedAccess).toBe(true);
+    expect(options.module).toBe(ts.ModuleKind.NodeNext);
   });
 
   it.each(cases)('%s profile checks %s', (profile, fixture, expectedCodes) => {

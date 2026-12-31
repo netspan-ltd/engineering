@@ -1,5 +1,16 @@
-import { readFileSync } from 'node:fs';
-import { basename } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+} from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import base from '@netspan/eslint-config';
 import prettier from '@netspan/prettier-config';
@@ -11,7 +22,7 @@ import {
   readEffectiveConfig,
   serializeSnapshot,
 } from '../../scripts/effective-config.mjs';
-import { assertNoConfigDrift } from '../../scripts/semver-classify.mjs';
+import { assertNoConfigDrift, classifySemver } from '../../scripts/semver-classify.mjs';
 
 const snapshotFiles = Object.fromEntries(
   ['eslint', 'prettier', 'tsconfig'].map((tool) => [
@@ -26,6 +37,9 @@ const readBaseline = () =>
       JSON.parse(readFileSync(file, 'utf8')).snapshot,
     ]),
   );
+const astroDiagnosticsFile = new URL('./baseline/astro-diagnostics.snapshot.json', import.meta.url);
+const astroSource = 'astro/source.astro';
+const astroAltText = 'astro/jsx-a11y/alt-text';
 
 let live;
 beforeAll(async () => {
@@ -42,6 +56,74 @@ it('matches the ordered, committed initial baseline', () => {
     expect(raw).toBe(serializeSnapshot(parsed));
   }
 });
+
+function readAstroDiagnostics() {
+  const fixture = fileURLToPath(new URL('../astro/fixtures/site/', import.meta.url));
+  const invalid = fileURLToPath(new URL('../astro/fixtures/invalid/', import.meta.url));
+  const negativePage = 'src/pages/negative.astro';
+  const env = { ...process.env, ASTRO_TELEMETRY_DISABLED: '1', CI: 'true', NO_COLOR: '1' };
+  delete env.NODE_ENV;
+  delete env.FORCE_COLOR;
+
+  // Match the lint-negative harness so peer resolution and Astro's generated types use the fixture.
+  const cache = join(homedir(), '.cache');
+  mkdirSync(cache, { recursive: true });
+  const site = mkdtempSync(join(cache, 'astro-diagnostics-'));
+  function spawnTool(name, args) {
+    const result = spawnSync(join(site, 'node_modules', '.bin', name), args, {
+      cwd: site,
+      env,
+      encoding: 'utf8',
+      timeout: 150_000,
+    });
+    expect(result.error, result.stderr).toBeUndefined();
+    return result;
+  }
+
+  try {
+    for (const name of [
+      'src',
+      'astro.config.mjs',
+      'tsconfig.json',
+      'package.json',
+      'eslint.config.mjs',
+    ]) {
+      cpSync(join(fixture, name), join(site, name), { recursive: true });
+    }
+    const modules = join(fixture, 'node_modules');
+    mkdirSync(join(site, 'node_modules'));
+    for (const name of readdirSync(modules)) {
+      if (name.startsWith('.') && name !== '.bin') continue;
+      symlinkSync(join(modules, name), join(site, 'node_modules', name), 'dir');
+    }
+
+    const sync = spawnTool('astro', ['sync']);
+    expect(sync.status, `${sync.stdout}${sync.stderr}`).toBe(0);
+    const files = readdirSync(invalid).filter((file) => file.endsWith('.astro'));
+    return Object.fromEntries(
+      files.map((file) => {
+        cpSync(join(invalid, file), join(site, negativePage));
+        const { status, stdout, stderr } = spawnTool('eslint', [negativePage, '--format', 'json']);
+        expect([0, 1], `${file}\n${stdout}${stderr}`).toContain(status);
+        const results = JSON.parse(stdout);
+        expect(results.map(({ filePath }) => relative(site, filePath))).toEqual([negativePage]);
+        const { fatalErrorCount, messages } = results[0];
+        expect(fatalErrorCount, file).toBe(file === 'unclosed-div.astro' ? 1 : 0);
+        const ruleIds = messages.map(({ ruleId }) => ruleId).filter((ruleId) => ruleId !== null);
+        return [file, [...new Set(ruleIds)].sort()];
+      }),
+    );
+  } finally {
+    rmSync(site, { recursive: true, force: true });
+  }
+}
+
+it('matches the committed Astro lint diagnostics baseline', () => {
+  const { snapshot } = JSON.parse(readFileSync(astroDiagnosticsFile, 'utf8'));
+  const diagnostics = readAstroDiagnostics();
+  expect(Object.values(diagnostics).flat().length).toBeGreaterThan(0);
+  expect(diagnostics).toEqual(snapshot);
+}, 180_000);
 
 it.each([
   [
@@ -66,14 +148,69 @@ it.each([
     },
     'prettier / resolved / printWidth',
   ],
+  [
+    'shipped Astro accessibility rule severity',
+    (candidate) => {
+      candidate.eslint.probes[astroSource].rules[astroAltText] = [0];
+    },
+    `${astroSource} / rules / ${astroAltText}`,
+  ],
+  [
+    'newly enabled Astro diagnostic',
+    (candidate) => {
+      candidate.eslint.probes[astroSource].rules['no-alert'] = [2];
+    },
+    `${astroSource} / rules / no-alert`,
+  ],
+  [
+    'shipped Astro accessibility rule option',
+    (candidate) => {
+      const rules = candidate.eslint.probes[astroSource].rules;
+      const [severity, options = {}] = rules[astroAltText];
+      rules[astroAltText] = [severity, { ...options, img: [...(options.img ?? []), 'AstroImage'] }];
+    },
+    `${astroSource} / rules / ${astroAltText}`,
+  ],
+  [
+    'shipped Astro accessibility preset',
+    (candidate) => {
+      const rules = candidate.eslint.probes[astroSource].rules;
+      for (const id of Object.keys(rules)) {
+        if (id.startsWith('astro/jsx-a11y/')) delete rules[id];
+      }
+    },
+    `${astroSource} / rules / ${astroAltText}`,
+  ],
+  [
+    'shipped Astro compiler option',
+    (candidate) => {
+      candidate.tsconfig.astro.compilerOptions.jsxImportSource = 'react';
+    },
+    'astro / compilerOptions / jsxImportSource',
+  ],
 ])('rejects an in-memory change to a %s and preserves the baseline', (_name, mutate, path) => {
   const baseline = readBaseline();
   const candidate = structuredClone(live);
   mutate(candidate);
-  const before = Object.values(snapshotFiles).map((file) => readFileSync(file, 'utf8'));
+  const files = [...Object.values(snapshotFiles), astroDiagnosticsFile];
+  const before = files.map((file) => readFileSync(file, 'utf8'));
 
+  const report = classifySemver(baseline, candidate);
+  expect(report.level).toBe('major');
+  expect(report.migrationNote).toContain(path);
   expect(() => assertNoConfigDrift(baseline, candidate)).toThrow(path);
-  expect(Object.values(snapshotFiles).map((file) => readFileSync(file, 'utf8'))).toEqual(before);
+  expect(files.map((file) => readFileSync(file, 'utf8'))).toEqual(before);
+});
+
+it('classifies the new opt-in Astro Prettier export as minor', () => {
+  const baseline = structuredClone(live);
+  delete baseline.prettier.astro;
+  const report = classifySemver(baseline, live);
+
+  expect(report.level).toBe('minor');
+  expect(report.changes).toEqual([
+    { path: 'prettier / astro', before: undefined, after: live.prettier.astro, level: 'minor' },
+  ]);
 });
 
 it('detects Prettier overrides and changes to their selectors and options', async () => {

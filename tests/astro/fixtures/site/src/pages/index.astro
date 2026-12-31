@@ -1,0 +1,32 @@
+---
+import Card from '../components/Card.astro';
+import Layout from '../layouts/Layout.astro';
+
+interface Item {
+  title: string;
+  count: number;
+}
+
+const items: Item[] = [
+  { title: 'Alpha', count: 1 },
+  { title: 'Beta', count: 2 },
+  { title: 'Gamma', count: 3 },
+];
+---
+
+<Layout title="Fixture Site">
+  <main>
+    <h1>Fixture Site</h1>
+    <section>
+      {items.map((item) => (
+        <Card title={item.title} count={item.count} />
+      ))}
+    </section>
+    <p>Total items: {items.length}</p>
+  </main>
+  <script>
+    import { init } from '../scripts/client.js';
+
+    init();
+  </script>
+</Layout>

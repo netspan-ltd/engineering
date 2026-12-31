@@ -1,6 +1,28 @@
 {
-  "$comment": "Initial E03 effective-behaviour baseline for independent review. No prior release.",
+  "$comment": "Initial E03 effective-behaviour baseline for independent review. No prior release. E04 adds the opt-in Astro surface: the astro ESLint profile/probes (processor captured, parser normalised), the prettier.astro export, and the @netspan/tsconfig/astro.json overlay. Manual reviewed rebaseline (no auto-rebaseline).",
   "snapshot": {
+    "astro": {
+      "arrowParens": "always",
+      "astroCompressHTML": "jsx",
+      "endOfLine": "lf",
+      "overrides": [
+        {
+          "files": "*.astro",
+          "options": {
+            "parser": "astro"
+          }
+        }
+      ],
+      "plugins": [
+        "prettier-plugin-astro"
+      ],
+      "printWidth": 100,
+      "semi": true,
+      "singleQuote": true,
+      "tabWidth": 2,
+      "trailingComma": "all",
+      "useTabs": false
+    },
     "resolved": {
       "arrowParens": "always",
       "endOfLine": "lf",

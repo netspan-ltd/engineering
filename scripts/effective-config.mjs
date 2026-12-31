@@ -2,11 +2,13 @@ import { isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import base, { restrictImports } from '@netspan/eslint-config';
+import astro from '@netspan/eslint-config/astro';
 import browser from '@netspan/eslint-config/browser';
 import node from '@netspan/eslint-config/node';
 import testing from '@netspan/eslint-config/testing';
 import typescript from '@netspan/eslint-config/typescript';
 import prettier from '@netspan/prettier-config';
+import prettierAstro from '@netspan/prettier-config/astro';
 import { ESLint } from 'eslint';
 import { resolveConfig } from 'prettier';
 import ts from 'typescript';
@@ -23,6 +25,7 @@ const profiles = {
   typescript,
   node,
   browser,
+  astro,
   testing,
   architecture,
 };
@@ -43,6 +46,8 @@ const probes = [
   ['browser/source.js', 'base', 'browser'],
   ['browser/source.tsx', 'typescript', 'browser'],
   ['browser/vite.config.mjs', 'base', 'browser'],
+  ['astro/source.astro', 'astro'],
+  ['astro/source.astro/1_1.ts', 'astro'],
   ['testing/source.test.mjs', 'base', 'testing'],
   ['testing/source.spec.js', 'base', 'testing'],
   ['testing/source.test.ts', 'typescript', 'testing'],
@@ -69,7 +74,20 @@ export function serializeSnapshot(value) {
 }
 
 function snapshotLanguageOptions({ parser, ...options }) {
+  const nestedParser = options.parserOptions?.parser;
+  if (nestedParser && typeof nestedParser === 'object') {
+    options.parserOptions = {
+      ...options.parserOptions,
+      parser: nestedParser.meta?.name ?? nestedParser.name,
+    };
+  }
   return parser ? { ...options, parser: parser.meta?.name ?? parser.name } : options;
+}
+
+function snapshotProcessor(processor) {
+  if (processor === undefined) return {};
+  if (typeof processor === 'string') return { processor };
+  return { processor: processor.meta?.name ?? processor.name };
 }
 
 async function readESLintProfiles(eslintProfiles) {
@@ -86,6 +104,7 @@ async function readESLintProfiles(eslintProfiles) {
           rules: config.rules,
           linterOptions: config.linterOptions,
           languageOptions: { globals: {}, ...snapshotLanguageOptions(config.languageOptions) },
+          ...snapshotProcessor(config.processor),
         },
       ];
     }),
@@ -95,14 +114,15 @@ async function readESLintProfiles(eslintProfiles) {
   const scopes = Object.fromEntries(
     Object.entries(eslintProfiles).map(([profile, blocks]) => [
       profile,
-      blocks.map(({ name, files = [], ignores = [], settings, languageOptions }) => ({
-        name,
+      blocks.map(({ name, files = [], ignores = [], settings, languageOptions, processor }) => ({
+        ...(name === undefined ? {} : { name }),
         files,
         ignores,
         ...(settings === undefined ? {} : { settings }),
         ...(languageOptions === undefined
           ? {}
           : { languageOptions: snapshotLanguageOptions(languageOptions) }),
+        ...snapshotProcessor(processor),
       })),
     ]),
   );
@@ -139,7 +159,7 @@ function readTypeScriptProfiles(readConfigFile) {
     return config;
   }
 
-  const shipped = ['base', 'node', 'browser'].map((profile) => {
+  const shipped = ['base', 'node', 'browser', 'astro'].map((profile) => {
     const specifier = `@netspan/tsconfig/${profile}.json`;
     const { compilerOptions, ...declarations } = readDeclarations(
       fileURLToPath(import.meta.resolve(specifier)),
@@ -166,6 +186,7 @@ function readTypeScriptProfiles(readConfigFile) {
 export async function readEffectiveConfig({
   eslintProfiles,
   prettierExport = prettier,
+  prettierAstroExport = prettierAstro,
   readConfigFile = ts.readConfigFile,
 } = {}) {
   const [eslint, resolvedPrettier] = await Promise.all([
@@ -175,7 +196,7 @@ export async function readEffectiveConfig({
   if (!resolvedPrettier) throw new Error('Missing resolved Prettier config');
   return {
     eslint,
-    prettier: { resolved: resolvedPrettier, shipped: prettierExport },
+    prettier: { resolved: resolvedPrettier, shipped: prettierExport, astro: prettierAstroExport },
     tsconfig: readTypeScriptProfiles(readConfigFile),
   };
 }

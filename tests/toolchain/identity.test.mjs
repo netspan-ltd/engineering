@@ -13,7 +13,9 @@ const packages = ['eslint-config', 'prettier-config', 'tsconfig'].map((name) => 
   name,
   manifest: readManifest('packages', name),
 }));
-// The exact coverage provider pin extends an accepted E02 invariant. Requires independent /cr review.
+// This tightens the accepted E02/E03 identity invariant to 21 root devDependencies,
+// including the explicit vite peer required by Vitest with autoInstallPeers: false.
+// Requires independent /cr review (reviewer ≠ implementer).
 const expectedDevDependencies = {
   '@changesets/cli': '3.2.0',
   '@netspan/eslint-config': 'workspace:*',
@@ -21,19 +23,57 @@ const expectedDevDependencies = {
   '@netspan/tsconfig': 'workspace:*',
   '@types/node': '26.6.12',
   '@vitest/coverage-v8': '5.1.2',
+  'astro-eslint-parser': '3.2.0',
   eslint: '10.17.0',
   'eslint-config-prettier': '10.2.0',
+  'eslint-plugin-astro': '3.2.3',
+  'eslint-plugin-jsx-a11y-x': '0.2.1',
   prettier: '3.10.3',
+  'prettier-plugin-astro': '1.1.2',
+  'prettier-plugin-tailwindcss': '0.8.1',
   publint: '0.3.25',
   'spdx-expression-parse': '4.0.0',
   typescript: '6.0.3',
   'typescript-eslint': '8.77.0',
+  vite: '8.4.6',
   vitest: '5.1.2',
   yaml: '2.9.0',
 };
 
 function expectExactDevDependencyKeys(devDependencies) {
   expect(Object.keys(devDependencies).sort()).toEqual(Object.keys(expectedDevDependencies).sort());
+}
+
+const readWorkspace = () => parse(readFileSync(join(root, 'pnpm-workspace.yaml'), 'utf8'));
+
+// Any new top-level workspace setting is a policy change that needs its own approval.
+const approvedWorkspaceKeys = [
+  'packages',
+  'engineStrict',
+  'minimumReleaseAge',
+  'trustPolicy',
+  'strictPeerDependencies',
+  'autoInstallPeers',
+  'hoist',
+  'strictDepBuilds',
+  'allowBuilds',
+  'ignoredOptionalDependencies',
+  'overrides',
+];
+
+// The only approved policy exceptions are the owner-approved 03-02 dev-closure remediations of
+// 2026-12-30: the scoped svgo css-select override and the sharp exclusion
+// (.planning/evidence/E04-03-02-preinstall-decision-packet.md).
+// This change to an accepted E02 identity invariant requires independent /cr review.
+function expectApprovedWorkspacePolicy(workspace) {
+  for (const field of ['packageExtensions', 'patchedDependencies', 'peerDependencyRules']) {
+    expect(workspace).not.toHaveProperty(field);
+  }
+  expect(Object.keys(workspace).sort()).toEqual([...approvedWorkspaceKeys].sort());
+  expect(workspace.overrides).toStrictEqual({ 'svgo@4.1.0>css-select': '7.0.0' });
+  expect(workspace.ignoredOptionalDependencies).toStrictEqual(['sharp']);
+  expect(workspace.autoInstallPeers).toBe(false);
+  expect(workspace.strictPeerDependencies).toBe(true);
 }
 
 describe('workspace identity', () => {
@@ -57,19 +97,33 @@ describe('workspace identity', () => {
         expect(manifest.peerDependencies).toStrictEqual({
           eslint: '^10.17.0',
           typescript: '>=5.9.3 <6.1.0',
+          astro: '^7',
+          'eslint-plugin-astro': '~3.2.3',
+          'astro-eslint-parser': '~3.2.0',
+          'eslint-plugin-jsx-a11y-x': '~0.2.1',
+        });
+        expect(manifest.peerDependenciesMeta).toStrictEqual({
+          astro: { optional: true },
+          'eslint-plugin-astro': { optional: true },
+          'astro-eslint-parser': { optional: true },
+          'eslint-plugin-jsx-a11y-x': { optional: true },
         });
         expect(manifest).not.toHaveProperty('devDependencies');
         expect(manifest).not.toHaveProperty('optionalDependencies');
-        expect(manifest).not.toHaveProperty('peerDependenciesMeta');
         continue;
       }
       if (name === 'prettier-config') {
         // This change to an accepted E02 identity invariant requires independent /cr review.
-        expect(manifest.peerDependencies).toStrictEqual({ prettier: '~3.10.3' });
+        expect(manifest.peerDependencies).toStrictEqual({
+          prettier: '~3.10.3',
+          'prettier-plugin-astro': '~1.1.2',
+        });
+        expect(manifest.peerDependenciesMeta).toStrictEqual({
+          'prettier-plugin-astro': { optional: true },
+        });
         expect(manifest).not.toHaveProperty('dependencies');
         expect(manifest).not.toHaveProperty('devDependencies');
         expect(manifest).not.toHaveProperty('optionalDependencies');
-        expect(manifest).not.toHaveProperty('peerDependenciesMeta');
         continue;
       }
       for (const field of [
@@ -77,6 +131,7 @@ describe('workspace identity', () => {
         'devDependencies',
         'optionalDependencies',
         'peerDependencies',
+        'peerDependenciesMeta',
       ]) {
         expect(manifest).not.toHaveProperty(field);
       }
@@ -106,24 +161,59 @@ describe('workspace identity', () => {
     ['@netspan/whatever', 'workspace:*'],
   ])('rejects an unexpected root devDependency %s', (name, version) => {
     const devDependencies = { ...expectedDevDependencies, [name]: version };
-    expect(Object.keys(devDependencies)).toHaveLength(16);
+    expect(Object.keys(devDependencies)).toHaveLength(22);
     expect(() => expectExactDevDependencyKeys(devDependencies)).toThrow();
   });
 
   it('preserves workspace configuration and package directories', () => {
-    const workspace = parse(readFileSync(join(root, 'pnpm-workspace.yaml'), 'utf8'));
-    for (const field of [
-      'overrides',
-      'packageExtensions',
-      'patchedDependencies',
-      'peerDependencyRules',
-    ]) {
-      expect(workspace).not.toHaveProperty(field);
-    }
+    expectApprovedWorkspacePolicy(readWorkspace());
     const directories = readdirSync(join(root, 'packages'), { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name)
       .sort();
     expect(directories).toEqual(['eslint-config', 'prettier-config', 'tsconfig']);
+  });
+
+  it.each([
+    [
+      'an additional override',
+      (workspace) => {
+        workspace.overrides.lodash = '1.0.0';
+      },
+    ],
+    [
+      'a substituted override selector',
+      (workspace) => {
+        workspace.overrides = { 'svgo@4.1.0>css-what': '7.0.0' };
+      },
+    ],
+    [
+      'a changed override version',
+      (workspace) => {
+        workspace.overrides['svgo@4.1.0>css-select'] = '7.0.1';
+      },
+    ],
+    [
+      'an unauthorized dependency exclusion',
+      (workspace) => {
+        workspace.ignoredOptionalDependencies = ['sharp', 'esbuild'];
+      },
+    ],
+    [
+      'an unknown top-level key',
+      (workspace) => {
+        workspace.somethingNew = true;
+      },
+    ],
+  ])('rejects %s in the workspace policy', (_name, mutate) => {
+    const workspace = readWorkspace();
+    expect(() => expectApprovedWorkspacePolicy(workspace)).not.toThrow();
+    mutate(workspace);
+    expect(() => expectApprovedWorkspacePolicy(workspace)).toThrow();
+  });
+
+  it('enforces strict peer dependencies with peer auto-installation disabled', () => {
+    const workspace = readWorkspace();
+    expect(workspace).toMatchObject({ strictPeerDependencies: true, autoInstallPeers: false });
   });
 });
