@@ -15,6 +15,18 @@ Changesets is used for versioning only, and the packages remain private.
 - Provenance is automatic for a public package from a public repository published via OIDC.
 - ASSUMED: the package likely must already exist before its trusted publisher can be configured; verify this during E06 planning.
 
+## Staged publication and promotion
+
+npm assigns a dist-tag at publication time, defaulting to `latest` unless `--tag` is supplied.
+The release simulation stages `publish` effects and uses separate `promote` effects to move
+`latest` only after all three packages have been published and verified. E06 must use `--tag`
+to publish each version under a staging tag other than `latest`. Once all three versions pass
+verification, use npm's `dist-tag add` operation to assign `latest` to each verified version.
+
+E06 must re-verify against the real registry that a first publication defaults to `latest` and
+that npm refuses to republish an existing version. If a package must already exist before its
+trusted publisher can be configured, the owner must do a one-time bootstrap publish in E06.
+
 ## Release artifacts
 
 The publication workflow must verify the retained tarball digests against the accepted digests

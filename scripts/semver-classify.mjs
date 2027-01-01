@@ -18,6 +18,26 @@ function isAdditive(path, after) {
   return path.length === 2 && (tool === 'tsconfig' || (tool === 'prettier' && section === 'astro'));
 }
 
+function classifyLeaf(before, after, path) {
+  if (before === undefined) return isAdditive(path, after) ? 'minor' : 'major';
+
+  if (
+    path.length === 3 &&
+    path[0] === 'apiSurface' &&
+    path[2] === 'files' &&
+    Array.isArray(before) &&
+    Array.isArray(after)
+  ) {
+    const beforeFiles = new Set(before);
+    const afterFiles = new Set(after);
+    if (afterFiles.size > beforeFiles.size && before.every((file) => afterFiles.has(file))) {
+      return 'minor';
+    }
+  }
+
+  return 'major';
+}
+
 function collectChanges(before, after, path, changes) {
   if (isDeepStrictEqual(before, after)) return;
 
@@ -34,7 +54,7 @@ function collectChanges(before, after, path, changes) {
     return;
   }
 
-  const level = before === undefined && isAdditive(path, after) ? 'minor' : 'major';
+  const level = classifyLeaf(before, after, path);
   changes.push({ path: path.join(' / '), before, after, level });
 }
 

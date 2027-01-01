@@ -43,7 +43,7 @@ Astro output, then run `pnpm run check`, `pnpm run lint` and `pnpm run build`.
 
 The tool versions above are pinned to the exact tested tuple for the qualified profile.
 You may widen them within the shared configs' peer ranges at your own risk. The broader
-compatibility matrix is deferred to E05. See the [SemVer policy](semver-policy.md#tested-tuple).
+compatibility matrix is deferred to E05. See the [SemVer policy](semver-policy.md#verified-compatibility).
 
 For the optional Tailwind add-on, install `tailwindcss@^4.3.5` and `@tailwindcss/vite@^4.3.5`.
 Add `prettier-plugin-tailwindcss@^0.8.1` if you also want class sorting where the plugin
@@ -268,5 +268,5 @@ to templates and use `eslint-plugin-jsx-a11y-x`, currently a 0.x dependency. At 
 Mode B versions, Tailwind class sorting leaves `.astro` class order intact.
 
 The full compatibility and external-tarball matrix is deferred to E05, including npm and
-pnpm, macOS and Windows, Node 24 and 22, and multiple Astro minors. See the
-[SemVer policy](semver-policy.md#tested-tuple).
+pnpm, macOS and Windows, and Node 24 and 22. Astro compatibility is verified only for 7.5.4.
+See the [SemVer policy](semver-policy.md#verified-compatibility).

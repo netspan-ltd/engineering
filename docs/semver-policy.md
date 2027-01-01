@@ -8,10 +8,12 @@ Classify changes by their effect on consumers of the public configuration surfac
 | Minor          | New exported subpaths and other opt-in additions that preserve existing defaults and diagnostics. |
 | Patch          | Documentation or internal changes that preserve the exported interfaces and effective behaviour.  |
 
-Narrowing or adding a peer-dependency range or an engine range is a major change. Use the highest
-classification when a change has multiple effects. For a breaking change, ship a migration note
-naming the affected packages and subpaths, the changed diagnostics, defaults or requirements, and
-the steps consumers can take to update their code, config or toolchain.
+Treat any change to a declared peer-dependency or engine range as `major` pending review. This
+includes narrowing, widening, adding or removing a range, since even a widened range can shift
+the resolved versions. Use the highest classification when a change has multiple effects. For a
+breaking change, ship a migration note naming the affected packages and subpaths, the changed
+diagnostics, defaults or requirements, and the steps consumers can take to update their code,
+config or toolchain.
 
 [`scripts/api-surface.mjs`](../scripts/api-surface.mjs) records the public package manifest fields.
 [`scripts/semver-classify.mjs`](../scripts/semver-classify.mjs) classifies changes to that API

@@ -140,6 +140,7 @@ it('classifies a new export subpath as minor', () => {
   const candidate = structuredClone(recordedSurface);
   const target = { import: './extra.mjs', require: './extra.cjs' };
   candidate[eslintPackage].exports['./extra'] = target;
+  candidate[eslintPackage].files.push('extra.mjs', 'extra.cjs');
 
   expect(classifySemver(apiSurfaceTree(recordedSurface), apiSurfaceTree(candidate))).toEqual({
     level: 'minor',
@@ -150,8 +151,38 @@ it('classifies a new export subpath as minor', () => {
         after: target,
         level: 'minor',
       },
+      {
+        path: `apiSurface / ${eslintPackage} / files`,
+        before: recordedSurface[eslintPackage].files,
+        after: candidate[eslintPackage].files,
+        level: 'minor',
+      },
     ],
   });
+});
+
+it('classifies removing an export subpath and its file as major', () => {
+  const candidate = structuredClone(recordedSurface);
+  const pkg = candidate[eslintPackage];
+  delete pkg.exports['./node'];
+  pkg.files = pkg.files.filter((file) => file !== 'node.js');
+
+  const report = classifySemver(apiSurfaceTree(recordedSurface), apiSurfaceTree(candidate));
+  expect(report.level).toBe('major');
+  expect(report.changes).toEqual([
+    {
+      path: `apiSurface / ${eslintPackage} / exports / ./node`,
+      before: './node.js',
+      after: undefined,
+      level: 'major',
+    },
+    {
+      path: `apiSurface / ${eslintPackage} / files`,
+      before: recordedSurface[eslintPackage].files,
+      after: pkg.files,
+      level: 'major',
+    },
+  ]);
 });
 
 it.each([
