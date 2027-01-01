@@ -253,10 +253,7 @@ outside the currently verified profile and must independently vet `sharp`'s depe
 closure, including the LGPL-3.0-or-later `@img/sharp-libvips-*` packages.
 
 This configuration is qualified for the tested pnpm 12.31.0 and Astro dependency combination.
-The E05 compatibility matrix does not exercise this Tailwind add-on; it is covered only by the
-repository fixture. Qualification of the Tailwind add-on with other package managers, other pnpm
-majors, and other Astro dependency combinations is deferred to a future
-matrix expansion in E06. In pnpm 13 the `ignoredOptionalDependencies` field is replaced by
+The E05 consumer smoke does not install the Tailwind add-on. It is exercised only by the in-repository fixture, which the E05 matrix runs as part of the repository suite on the Ubuntu Node 26.15.1 leg. Qualification of the add-on with other package managers, pnpm majors, Node versions, operating systems and Astro dependency combinations is deferred to a future matrix expansion in E06. In pnpm 13 the `ignoredOptionalDependencies` field is replaced by
 `:optional` selectors in `overrides`; this profile targets pnpm 12.31.0, where
 `ignoredOptionalDependencies` is current.
 
