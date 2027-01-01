@@ -63,6 +63,13 @@ export function workflowViolations(doc, filename, rawText = '') {
     for (const step of job.steps ?? []) {
       checkUses(step.uses);
       checkRun(step.run);
+      if (typeof step.uses !== 'string') continue;
+      if (/^actions\/upload-artifact(?:@|\/)/.test(step.uses)) {
+        const retentionDays = Number(step.with?.['retention-days']);
+        if (Number.isFinite(retentionDays) && retentionDays > 7)
+          violations.push('retention-days exceeds 7');
+      }
+      if (/^actions\/cache(?:@|\/)/.test(step.uses)) violations.push('actions/cache not allowed');
     }
   }
   return violations;
@@ -97,6 +104,8 @@ describe('workflow invariants', () => {
     'bad-publish-pnpm-recursive',
     'bad-secrets-bracket',
     'bad-larger-runner',
+    'bad-retention',
+    'bad-actions-cache',
   ]) {
     it(`rejects ${marker}`, () => {
       const fixture = fixtures.find(({ doc }) => doc.name === marker);
@@ -104,6 +113,8 @@ describe('workflow invariants', () => {
       const violations = workflowViolations(fixture.doc, 'fixture.yml', fixture.raw);
       expect(violations).not.toEqual([]);
       if (marker === 'bad-larger-runner') expect(violations).toContain('larger runner');
+      if (marker === 'bad-retention') expect(violations).toContain('retention-days exceeds 7');
+      if (marker === 'bad-actions-cache') expect(violations).toContain('actions/cache not allowed');
     });
   }
 });
