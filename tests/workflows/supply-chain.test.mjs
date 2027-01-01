@@ -31,6 +31,7 @@ it('enforces supply-chain controls across workflows and audits compatibility art
           const retentionDays = step.with?.['retention-days'];
           expect(Number.isFinite(retentionDays), location).toBe(true);
           expect(retentionDays, location).toBeLessThanOrEqual(7);
+          expect(retentionDays, location).toBeGreaterThanOrEqual(1);
         }
         if (/^actions\/checkout(?:@|\/)/.test(step.uses)) {
           expect(step.with?.['persist-credentials'], location).toBe(false);
