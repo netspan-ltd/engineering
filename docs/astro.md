@@ -253,8 +253,9 @@ outside the currently verified profile and must independently vet `sharp`'s depe
 closure, including the LGPL-3.0-or-later `@img/sharp-libvips-*` packages.
 
 This configuration is qualified for the tested pnpm 12.31.0 and Astro dependency combination.
-Qualification beyond the tested Tailwind combination, including other package managers, other pnpm
-majors and other Astro dependency combinations, falls outside E05 and is deferred to a future
+The E05 compatibility matrix does not exercise this Tailwind add-on; it is covered only by the
+repository fixture. Qualification of the Tailwind add-on with other package managers, other pnpm
+majors, and other Astro dependency combinations is deferred to a future
 matrix expansion in E06. In pnpm 13 the `ignoredOptionalDependencies` field is replaced by
 `:optional` selectors in `overrides`; this profile targets pnpm 12.31.0, where
 `ignoredOptionalDependencies` is current.

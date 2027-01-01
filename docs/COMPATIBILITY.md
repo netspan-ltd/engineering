@@ -51,7 +51,7 @@ The E05 hosted matrix has completed on every listed tuple, verifying each one wh
 platforms in the next section unclaimed.
 
 Node 22.23.4 (Lmin) is a superseded floor tuple run with TypeScript 5.9.3 for minimum-boundary
-compatibility evidence. A successful hosted result records this tuple as the minimum verified
+compatibility evidence. The completed E05 hosted run records this tuple as the minimum verified
 boundary.
 
 ## Unclaimed platforms
