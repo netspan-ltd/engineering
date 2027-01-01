@@ -1,12 +1,26 @@
 {
   "npm": "11.21.3",
   "pnpm": "12.31.0",
+  "yaml": "2.9.0",
   "packageManager": "pnpm@12.31.0+sha512.90cdfee8c65ef9820815252693b0ca14d16bb15283fb5729d82b37dc33c46f69a0dc2539c0cca8a7f737a5a1e20a351d630611ce0809504f824daa7e36f4b9d0",
   "pnpmExeNpmPackage": "@pnpm/exe",
   "pnpmExeTarballIntegrity": {
-    "linux-x64": "sha512-FbXjzFxWxRxmNgeD6M6/YIHQuA+z3/hyvlPqCvrfe8aN0vekv+QUp7FrutIwqd2iqhOSuZWQHCTulRdCV/Qz6g=="
+    "linux-x64": "sha512-FbXjzFxWxRxmNgeD6M6/YIHQuA+z3/hyvlPqCvrfe8aN0vekv+QUp7FrutIwqd2iqhOSuZWQHCTulRdCV/Qz6g==",
+    "darwin-arm64": "sha512-3lh5EZ3/x7mqcmhMcPeQNesUEP7cshw/xi2hiC7Agsv0MtFXaDuEYXSBafADmVjh04zKNQSbDoM3sLvnujHSiw==",
+    "win32-x64": "sha512-Nhj88NukbtfxL4tkH7S050ALVyNWASRIUnWaWccd4QRcDEansWbirYajrm/FeZt+VLz4gmi9lUGNi78wl0vT6Q=="
   },
   "pnpmNativeSha256": {
-    "linux-x64": "d9d7cef4b3e9292956558252e9a5c354af1fd4eca9ef5f5d2d7cfffb34f8877b"
+    "linux-x64": "d9d7cef4b3e9292956558252e9a5c354af1fd4eca9ef5f5d2d7cfffb34f8877b",
+    "darwin-arm64": "e16d1d5524943c2649e0d574030d437263b1d2caecdd5fe0a10d65d61af5fafc",
+    "win32-x64": "9db7da6248514fa3e2c76b96e07d28e5a4091c2feeb4bb6f68572e603334dd5d"
+  },
+  "npmTarballIntegrity": {
+    "11.21.3": "sha512-5Cf+jE+XctbhH/zjOOqXC+ity7eec/Tkk4Ql38tf6w+1htp2wYPHmE4c1R1Es3DY227Ac14+SLrlYJwkBicbTg=="
+  },
+  "yamlTarballIntegrity": {
+    "2.9.0": "sha512-2AvhNX3mb8zd6Zy7INTtSpl1F15HW6Wnqj0srWlkKLcpYl/gMIMJiyuGq2KeI2YFxUPjdlB+3Lc10seMLtL4cA=="
+  },
+  "typescriptFloorIntegrity": {
+    "5.9.3": "sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw=="
   }
 }

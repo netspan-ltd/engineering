@@ -1,17 +1,41 @@
 # Compatibility
 
-Nothing is supported yet: nothing is published in E02.
+The development toolchain pins are Node 26.15.1, npm 11.21.3 and pnpm 12.31.0. The intended
+published-package consumer tiers are Node 26 primary, Node 24 supported and Node 22 transitional.
 
-The exact development toolchain pins are Node 26.15.1, npm 11.21.3 and pnpm 12.31.0.
-The authoritative development instructions and pins are in `.planning/RUNBOOK.md`.
+| Leg  | Runner       | Node    | Package managers | Example | Repository suite        | TypeScript      |
+| ---- | ------------ | ------- | ---------------- | ------- | ----------------------- | --------------- |
+| L26  | ubuntu-26.04 | 26.15.1 | pnpm, npm        | both    | yes (verify:foundation) | default (6.0.3) |
+| L24  | ubuntu-26.04 | 24.24.0 | pnpm, npm        | both    | no                      | default (6.0.3) |
+| L22  | ubuntu-26.04 | 22.24.0 | pnpm, npm        | both    | no                      | default (6.0.3) |
+| Lmin | ubuntu-26.04 | 22.23.4 | pnpm, npm        | both    | no                      | 5.9.3 (floor)   |
+| M26  | macos-26     | 26.15.1 | pnpm, npm        | node    | no                      | default (6.0.3) |
+| M24  | macos-26     | 24.24.0 | pnpm, npm        | node    | no                      | default (6.0.3) |
+| M22  | macos-26     | 22.24.0 | pnpm, npm        | node    | no                      | default (6.0.3) |
+| W26  | windows-2025 | 26.15.1 | pnpm, npm        | node    | no                      | default (6.0.3) |
+| W24  | windows-2025 | 24.24.0 | pnpm, npm        | node    | no                      | default (6.0.3) |
+| W22  | windows-2025 | 22.24.0 | pnpm, npm        | node    | no                      | default (6.0.3) |
 
-The intended published consumer compatibility tiers are Node 26 PRIMARY, Node 24 SUPPORTED,
-and Node 22 TRANSITIONAL. Astro's floor is Node 22.23.4, arriving in E04.
-These tiers are targets for validation, not current support guarantees.
+Repository-suite verification (lint, type-check and all Vitest suites via `verify:foundation`)
+runs only on the dev-pin leg L26 because the workspace pins `engines.node` exactly with
+`engineStrict` (ADR 0002). Every leg performs published-package consumer verification against the
+packed tarballs through `consumer-smoke.mjs`.
 
-The declared toolchain floors typescript `>=5.9.3 <6.1.0`, eslint `^10.17.0`, and prettier
-`~3.10.3` are claims to be tested in E03/E05, not support guarantees.
+Astro consumer coverage is claimed only on the Ubuntu legs (L26, L24, L22 and Lmin), which run both
+the Node and Astro examples. The macOS and Windows legs run only the Node example.
 
-No consumer-facing compatibility check hardcodes Node 26 or the local nvm/workstation PATH
-(`$HOME/.nvm/.../v26.15.1`); those are development-only conveniences. Consumer engines and range
-checks are written against consumer ranges, not the development pin (B05).
+The full compatibility matrix runs on path-filtered pull requests and on `workflow_dispatch`.
+It is also exposed via `workflow_call` so a release workflow can require it as a gate. Release
+wiring is planned for 04-04, and no release workflow calls the matrix yet.
+
+Each tuple is claimed as verified only after an actual hosted run on that tuple. Until then, the
+tiers serve as validation targets, with support claims pending.
+
+Node 22.23.4 (Lmin) is a superseded floor tuple run with TypeScript 5.9.3 for minimum-boundary
+compatibility evidence. A successful hosted result records this tuple as the minimum verified
+boundary.
+
+## Unclaimed platforms
+
+The matrix does not cover x64 macOS (the `macos-26` runners are arm64 only), Linux arm64, Linux
+musl (e.g. Alpine), or Windows arm64. These platforms carry no support claim.

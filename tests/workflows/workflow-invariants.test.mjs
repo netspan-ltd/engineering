@@ -57,6 +57,8 @@ export function workflowViolations(doc, filename, rawText = '') {
     if (job.secrets === 'inherit') violations.push('inherited secrets');
     if (JSON.stringify(job['runs-on'] ?? '').includes('self-hosted'))
       violations.push('self-hosted runner');
+    if (/-(?:x?large)\b/i.test(JSON.stringify(job['runs-on'] ?? '')))
+      violations.push('larger runner');
     checkUses(job.uses);
     for (const step of job.steps ?? []) {
       checkUses(step.uses);
@@ -94,11 +96,14 @@ describe('workflow invariants', () => {
     'bad-untrusted-owner',
     'bad-publish-pnpm-recursive',
     'bad-secrets-bracket',
+    'bad-larger-runner',
   ]) {
     it(`rejects ${marker}`, () => {
       const fixture = fixtures.find(({ doc }) => doc.name === marker);
       expect(fixture).toBeDefined();
-      expect(workflowViolations(fixture.doc, 'fixture.yml', fixture.raw)).not.toEqual([]);
+      const violations = workflowViolations(fixture.doc, 'fixture.yml', fixture.raw);
+      expect(violations).not.toEqual([]);
+      if (marker === 'bad-larger-runner') expect(violations).toContain('larger runner');
     });
   }
 });

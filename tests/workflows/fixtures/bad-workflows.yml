@@ -114,3 +114,12 @@ jobs:
     permissions: { contents: read }
     steps:
       - run: echo "${{ secrets['NPM_TOKEN'] }}"
+---
+name: bad-larger-runner
+on: push
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: macos-26-large
+    steps:
+      - run: node --version

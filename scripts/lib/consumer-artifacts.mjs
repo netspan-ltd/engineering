@@ -204,7 +204,8 @@ export function readConsumerArtifacts(directory) {
     const path = join(directory, pkg.filename);
     const bytes = readFileSync(path);
     const tarOptions = { encoding: 'utf8', input: bytes };
-    const entries = execFileSync('tar', ['-tzf', '-'], tarOptions).trim().split('\n');
+    const entries = execFileSync('tar', ['-tzf', '-'], tarOptions).split(/\r?\n/);
+    while (entries.at(-1) === '') entries.pop();
     const expected = ['package.json', 'LICENSE', ...pkg.source.files].map(
       (file) => `package/${file}`,
     );

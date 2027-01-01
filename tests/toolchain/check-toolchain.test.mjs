@@ -34,4 +34,12 @@ describe('toolchain integrity', () => {
     expect(resolveToolchainDir('/alpha')).not.toBe(resolveToolchainDir('/beta'));
     expect(alpha.endsWith(join('pnpm', lock.pnpm, 'pnpm'))).toBe(true);
   });
+
+  it('the binary-path resolver uses the executable name for the requested platform', () => {
+    const dir = '/alpha';
+    expect(resolvePnpmBinaryPath(dir, lock.pnpm, 'win32-x64').endsWith('pnpm.exe')).toBe(true);
+    const linux = resolvePnpmBinaryPath(dir, lock.pnpm, 'linux-x64');
+    expect(linux.endsWith('pnpm')).toBe(true);
+    expect(linux.endsWith('.exe')).toBe(false);
+  });
 });
