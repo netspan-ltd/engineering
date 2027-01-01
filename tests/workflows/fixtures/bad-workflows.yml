@@ -114,3 +114,32 @@ jobs:
     permissions: { contents: read }
     steps:
       - run: echo "${{ secrets['NPM_TOKEN'] }}"
+---
+name: bad-larger-runner
+on: push
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: macos-26-large
+    steps:
+      - run: node --version
+---
+name: bad-retention
+on: push
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/upload-artifact@0123456789abcdef0123456789abcdef01234567
+        with: { name: x, path: x, retention-days: 30 }
+---
+name: bad-actions-cache
+on: push
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/cache@0123456789abcdef0123456789abcdef01234567
+        with: { path: x, key: x }

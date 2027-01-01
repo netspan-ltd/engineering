@@ -12,7 +12,12 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reportsDirectory: process.env.NETSPAN_COVERAGE_DIR ?? join(root, 'coverage'),
-      include: ['scripts/effective-config.mjs', 'scripts/semver-classify.mjs'],
+      include: [
+        'scripts/api-surface.mjs',
+        'scripts/effective-config.mjs',
+        'scripts/semver-classify.mjs',
+        'scripts/release-plan.mjs',
+      ],
       thresholds: { lines: 85, statements: 85, functions: 85, branches: 80 },
     },
   },

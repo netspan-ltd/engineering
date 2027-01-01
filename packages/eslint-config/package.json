@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "license": "MIT",
+  "engines": {
+    "node": "^22.23.4 || ^24.16.0 || ^26.3.0"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/netspan-ltd/engineering.git",

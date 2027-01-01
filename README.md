@@ -15,8 +15,8 @@ pnpm add -D @netspan/eslint-config @netspan/tsconfig @netspan/prettier-config
 ```
 
 Consumers must satisfy the applicable peer dependencies of the configurations they use. Engineering
-uses pnpm for development. Consumer compatibility with npm and pnpm remains subject to E05
-verification.
+uses pnpm for development. The [E05 compatibility matrix](docs/COMPATIBILITY.md) verified consumer
+compatibility with npm and pnpm on the listed tuples.
 
 ## Pre-release tarball verification
 
@@ -161,7 +161,8 @@ and some lines can exceed it. If you use the testing overlay with Vitest globals
 import `aroundEach` and `aroundAll` from `vitest` when needed.
 
 E03 exercises Node 26.15.1, TypeScript 6.0.3, ESLint 10.17.0 and Prettier 3.10.3 on Linux with
-pnpm. Prettier 3.10.3 is the tested version within the declared `~3.10.3` peer range. E05 owns
-validation on Node 24 and 22 and across npm, pnpm, macOS and Windows. See the
+pnpm. Prettier 3.10.3 is the tested version within the declared `~3.10.3` peer range. The E05
+compatibility matrix validated Node 24 and 22 with npm and pnpm on the listed Ubuntu, macOS and
+Windows tuples. See the
 [consumer guide](docs/consumer-guide.md), [standards enforcement map](docs/standards-enforcement-map.md),
 [ESLint enforcement boundaries](docs/enforcement-boundaries.md) and [SemVer policy](docs/semver-policy.md).

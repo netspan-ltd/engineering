@@ -28,6 +28,7 @@
     "prettier-plugin-astro": "1.1.2",
     "prettier-plugin-tailwindcss": "0.8.1",
     "publint": "0.3.25",
+    "semver": "7.8.6",
     "spdx-expression-parse": "4.0.0",
     "typescript": "6.0.3",
     "typescript-eslint": "8.77.0",

@@ -17,8 +17,19 @@ export function resolveToolchainDir(dir = process.env.NETSPAN_TOOLCHAIN_DIR) {
       ),
   );
 }
-export function resolvePnpmBinaryPath(toolchainDir, version = lock.pnpm) {
-  return join(resolveToolchainDir(toolchainDir), 'pnpm', version, 'pnpm');
+export function resolvePnpmBinaryPath(
+  toolchainDir,
+  version = lock.pnpm,
+  platform = `${process.platform}-${process.arch}`,
+) {
+  const binary = platform.startsWith('win32') ? 'pnpm.exe' : 'pnpm';
+  return join(resolveToolchainDir(toolchainDir), 'pnpm', version, binary);
+}
+export function resolveNpmCli() {
+  const nodeDir = dirname(process.execPath);
+  return process.platform === 'win32'
+    ? join(nodeDir, 'node_modules', 'npm', 'bin', 'npm-cli.js')
+    : join(nodeDir, '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js');
 }
 export function assertPackageManagerIdentity() {
   const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
@@ -74,7 +85,7 @@ export function verifyPnpmBinary(
 ) {
   const expected = pin.pnpmNativeSha256?.[platform];
   if (!expected) throw new Error(`Unsupported platform: ${platform}`);
-  const binary = resolvePnpmBinaryPath(toolchainDir, pin.pnpm);
+  const binary = resolvePnpmBinaryPath(toolchainDir, pin.pnpm, platform);
   let bytes;
   try {
     bytes = readFileSync(binary);

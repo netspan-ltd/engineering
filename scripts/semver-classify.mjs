@@ -3,13 +3,39 @@ import { isDeepStrictEqual } from 'node:util';
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 function isAdditive(path, after) {
-  const [tool, section, , field] = path;
+  const [tool, section, subsection, field] = path;
+  // API paths use apiSurface / package name / manifest field / entry.
+  if (tool === 'apiSurface') {
+    return (
+      path.length === 4 && subsection === 'exports' && (field === '.' || field.startsWith('./'))
+    );
+  }
   // A new opt-in profile or explicitly disabled rule adds surface without a new diagnostic.
   if (tool === 'eslint') {
     const newProfile = (section === 'scopes' || section === 'probes') && path.length === 3;
     return newProfile || (section === 'probes' && field === 'rules' && after[0] === 0);
   }
   return path.length === 2 && (tool === 'tsconfig' || (tool === 'prettier' && section === 'astro'));
+}
+
+function classifyLeaf(before, after, path) {
+  if (before === undefined) return isAdditive(path, after) ? 'minor' : 'major';
+
+  if (
+    path.length === 3 &&
+    path[0] === 'apiSurface' &&
+    path[2] === 'files' &&
+    Array.isArray(before) &&
+    Array.isArray(after)
+  ) {
+    const beforeFiles = new Set(before);
+    const afterFiles = new Set(after);
+    if (afterFiles.size > beforeFiles.size && before.every((file) => afterFiles.has(file))) {
+      return 'minor';
+    }
+  }
+
+  return 'major';
 }
 
 function collectChanges(before, after, path, changes) {
@@ -28,7 +54,7 @@ function collectChanges(before, after, path, changes) {
     return;
   }
 
-  const level = before === undefined && isAdditive(path, after) ? 'minor' : 'major';
+  const level = classifyLeaf(before, after, path);
   changes.push({ path: path.join(' / '), before, after, level });
 }
 

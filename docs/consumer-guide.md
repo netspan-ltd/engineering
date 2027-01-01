@@ -111,8 +111,8 @@ isolation or flakiness, or the justification for a testing exception. See the
 The E03 test design exercises the README's Node composition and the shared config fixtures on
 Linux with Node 26.15.1, TypeScript 6.0.3, ESLint 10.17.0 and Prettier 3.10.3 using pnpm.
 Prettier 3.10.3 is the tested version. The manifest declares a `~3.10.3` peer range.
-The Node 24 and 22 tiers, other package-manager combinations including npm, macOS and Windows
-are deferred to E05. See the [compatibility targets](COMPATIBILITY.md) and
+The E05 compatibility matrix verified the listed Node 24 and 22 tuples with npm and pnpm on Ubuntu,
+macOS and Windows. See the [compatibility targets](COMPATIBILITY.md) and
 [tested tuple and export list](semver-policy.md).
 
 Hosted CI's foundation gate packs and checks the three packages, compares the consumer closure

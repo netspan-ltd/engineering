@@ -13,8 +13,10 @@ const packages = ['eslint-config', 'prettier-config', 'tsconfig'].map((name) => 
   name,
   manifest: readManifest('packages', name),
 }));
-// This tightens the accepted E02/E03 identity invariant to 21 root devDependencies,
+// This tightens the accepted E02/E03 identity invariant to 22 root devDependencies,
 // including the explicit vite peer required by Vitest with autoInstallPeers: false.
+// The owner-approved E05 04-04 addition is semver@7.8.6, pinned exactly for the
+// release-planner version-ordering logic.
 // Requires independent /cr review (reviewer ≠ implementer).
 const expectedDevDependencies = {
   '@changesets/cli': '3.2.0',
@@ -32,6 +34,7 @@ const expectedDevDependencies = {
   'prettier-plugin-astro': '1.1.2',
   'prettier-plugin-tailwindcss': '0.8.1',
   publint: '0.3.25',
+  semver: '7.8.6',
   'spdx-expression-parse': '4.0.0',
   typescript: '6.0.3',
   'typescript-eslint': '8.77.0',
@@ -161,7 +164,7 @@ describe('workspace identity', () => {
     ['@netspan/whatever', 'workspace:*'],
   ])('rejects an unexpected root devDependency %s', (name, version) => {
     const devDependencies = { ...expectedDevDependencies, [name]: version };
-    expect(Object.keys(devDependencies)).toHaveLength(22);
+    expect(Object.keys(devDependencies)).toHaveLength(23);
     expect(() => expectExactDevDependencyKeys(devDependencies)).toThrow();
   });
 

@@ -15,12 +15,13 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
   assertPackageManagerIdentity,
   getVerifiedPnpm,
+  resolveNpmCli,
   resolvePnpmBinaryPath,
   resolveToolchainDir,
 } from './check-toolchain.mjs';
@@ -29,6 +30,12 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const defaultLock = JSON.parse(readFileSync(join(root, 'toolchain.lock.json'), 'utf8'));
 const hash = (file, algorithm, encoding) =>
   createHash(algorithm).update(readFileSync(file)).digest(encoding);
+
+const npmPack = (args, options) =>
+  process.platform === 'win32'
+    ? execFileSync(process.execPath, [resolveNpmCli(), ...args], options)
+    : execFileSync('npm', args, options);
+
 export function provisionPnpm({
   toolchainDir,
   platform = `${process.platform}-${process.arch}`,
@@ -40,7 +47,7 @@ export function provisionPnpm({
   const digest = lock.pnpmNativeSha256?.[platform];
   if (!integrity || !digest) throw new Error(`Unsupported platform: ${platform}`);
   if (sourceTarball && sourceBinary) throw new Error('Choose one source');
-  const target = resolvePnpmBinaryPath(resolveToolchainDir(toolchainDir), lock.pnpm);
+  const target = resolvePnpmBinaryPath(resolveToolchainDir(toolchainDir), lock.pnpm, platform);
   if (existsSync(target) && hash(target, 'sha256', 'hex') === digest) {
     chmodSync(target, 0o755);
     return target;
@@ -51,12 +58,14 @@ export function provisionPnpm({
   try {
     let binary = sourceBinary && resolve(sourceBinary);
     if (!binary) {
-      let tarball = sourceTarball && resolve(sourceTarball);
-      if (!tarball) {
+      let tarball;
+      if (sourceTarball) {
+        tarball = join(temp, 'pnpm.tgz');
+        copyFileSync(resolve(sourceTarball), tarball);
+      } else {
         const config = join(temp, 'noauth.npmrc');
         writeFileSync(config, 'registry=https://registry.npmjs.org/\n');
-        const name = execFileSync(
-          'npm',
+        const name = npmPack(
           [
             'pack',
             `${lock.pnpmExeNpmPackage}.${platform}@${lock.pnpm}`,
@@ -71,8 +80,11 @@ export function provisionPnpm({
       }
       if (`sha512-${hash(tarball, 'sha512', 'base64')}` !== integrity)
         throw new Error('pnpm tarball integrity mismatch');
-      execFileSync('tar', ['-xzf', tarball, '-C', temp, 'package/pnpm']);
-      binary = join(temp, 'package', 'pnpm');
+      const binaryName = basename(target);
+      execFileSync('tar', ['-xzf', basename(tarball), '-C', '.', `package/${binaryName}`], {
+        cwd: temp,
+      });
+      binary = join(temp, 'package', binaryName);
     }
     if (hash(binary, 'sha256', 'hex') !== digest)
       throw new Error('Native pnpm binary digest mismatch');
@@ -98,8 +110,7 @@ async function provisionInstallPolicyWrapper(store) {
   try {
     const config = join(temp, 'noauth.npmrc');
     writeFileSync(config, `registry=${registry}\nstrict-ssl=true\n`, { mode: 0o600 });
-    const name = execFileSync(
-      'npm',
+    const name = npmPack(
       [
         'pack',
         pin.tarball,
