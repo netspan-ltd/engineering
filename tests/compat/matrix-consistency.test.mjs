@@ -342,11 +342,12 @@ it('documents the verification scope and planned release wiring', () => {
     'It is also exposed via `workflow_call` so a release workflow can require it as a gate.',
   );
   expect(prose).toContain(
-    'Release wiring is planned for 04-04, and no release workflow calls the matrix yet.',
+    'Release wiring is deferred to E06, and no release workflow calls the matrix yet.',
   );
   expect(prose).toContain(
     'Each tuple is claimed as verified only after an actual hosted run on that tuple.',
   );
+  expect(prose).toContain('The E05 hosted matrix has completed on every listed tuple');
 });
 
 it.each([

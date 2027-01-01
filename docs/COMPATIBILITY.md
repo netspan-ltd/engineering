@@ -36,17 +36,19 @@ transitional.
 Repository-suite verification (lint, type-check and all Vitest suites via `verify:foundation`)
 runs only on the dev-pin leg L26 because the workspace pins `engines.node` exactly with
 `engineStrict` (ADR 0002). Every leg performs published-package consumer verification against the
-packed tarballs through `consumer-smoke.mjs`.
+packed tarballs through `consumer-smoke.mjs`. The npm legs verify installation of the packed
+tarballs against a fixed dependency baseline using injected `overrides` and `--before=2026-12-31`.
 
 Astro consumer coverage is claimed only on the Ubuntu legs (L26, L24, L22 and Lmin), which run both
 the Node and Astro examples. The macOS and Windows legs run only the Node example.
 
 The full compatibility matrix runs on path-filtered pull requests and on `workflow_dispatch`.
 It is also exposed via `workflow_call` so a release workflow can require it as a gate. Release
-wiring is planned for 04-04, and no release workflow calls the matrix yet.
+wiring is deferred to E06, and no release workflow calls the matrix yet.
 
-Each tuple is claimed as verified only after an actual hosted run on that tuple. Until then, the
-tiers serve as validation targets, with support claims pending.
+Each tuple is claimed as verified only after an actual hosted run on that tuple.
+The E05 hosted matrix has completed on every listed tuple, verifying each one while leaving the
+platforms in the next section unclaimed.
 
 Node 22.23.4 (Lmin) is a superseded floor tuple run with TypeScript 5.9.3 for minimum-boundary
 compatibility evidence. A successful hosted result records this tuple as the minimum verified

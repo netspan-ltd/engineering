@@ -42,8 +42,10 @@ Astro output, then run `pnpm run check`, `pnpm run lint` and `pnpm run build`.
 ```
 
 The tool versions above are pinned to the exact tested tuple for the qualified profile.
-You may widen them within the shared configs' peer ranges at your own risk. The broader
-compatibility matrix is deferred to E05. See the [SemVer policy](semver-policy.md#verified-compatibility).
+You may widen them within the shared configs' peer ranges at your own risk. E05 completed the
+broader compatibility matrix, including the listed Node 24 and 22 tuples with npm and pnpm on
+Ubuntu, macOS and Windows. Astro consumer coverage is verified only for Astro 7.5.4 on Ubuntu.
+See the [SemVer policy](semver-policy.md#verified-compatibility).
 
 For the optional Tailwind add-on, install `tailwindcss@^4.3.5` and `@tailwindcss/vite@^4.3.5`.
 Add `prettier-plugin-tailwindcss@^0.8.1` if you also want class sorting where the plugin
@@ -251,8 +253,9 @@ outside the currently verified profile and must independently vet `sharp`'s depe
 closure, including the LGPL-3.0-or-later `@img/sharp-libvips-*` packages.
 
 This configuration is qualified for the tested pnpm 12.31.0 and Astro dependency combination.
-Qualification of other package managers, other pnpm majors, and other Astro dependency
-combinations is deferred to E05. In pnpm 13 the `ignoredOptionalDependencies` field is replaced by
+Qualification beyond the tested Tailwind combination, including other package managers, other pnpm
+majors and other Astro dependency combinations, falls outside E05 and is deferred to a future
+matrix expansion in E06. In pnpm 13 the `ignoredOptionalDependencies` field is replaced by
 `:optional` selectors in `overrides`; this profile targets pnpm 12.31.0, where
 `ignoredOptionalDependencies` is current.
 
@@ -267,6 +270,7 @@ scripts receive lint rules with type-aware rules disabled. Accessibility rules a
 to templates and use `eslint-plugin-jsx-a11y-x`, currently a 0.x dependency. At the tested
 Mode B versions, Tailwind class sorting leaves `.astro` class order intact.
 
-The full compatibility and external-tarball matrix is deferred to E05, including npm and
-pnpm, macOS and Windows, and Node 24 and 22. Astro compatibility is verified only for 7.5.4.
+E05 completed the full compatibility and external-tarball matrix, including the listed Node 24 and
+22 tuples with npm and pnpm on Ubuntu, macOS and Windows. Astro compatibility is verified only for
+7.5.4 on Ubuntu.
 See the [SemVer policy](semver-policy.md#verified-compatibility).

@@ -58,7 +58,8 @@ Under the owner's 2027-01-01 decision, the three Astro profiles retain the decla
 `astro: ^7`. E04 verified Astro 7.5.4 on Node 26.15.1, with Tailwind 4.3.5 as an opt-in variant.
 E05 records Astro 7.5.4 as the only verified Astro version. Astro 7.5.5 and later 7.x releases
 remain unclaimed until separately and independently verified through an owner-approved matrix
-expansion. The broader [compatibility matrix](COMPATIBILITY.md) lists targets pending hosted runs.
+expansion. The broader [compatibility matrix](COMPATIBILITY.md) lists the tuples verified by the E05
+hosted run.
 
 ## Private artifact provenance
 
