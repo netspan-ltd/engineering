@@ -31,5 +31,5 @@ Both npm and pnpm are supported for consumer installs. They install the same ver
 bytes produced by `pnpm pack`. `npm pack` is rejected by the gate and is outside the publication
 workflow. In this repository, on Linux x64 with npm 11.21.3 and pnpm 12.31.0, `npm pack` omitted the
 workspace-root `LICENSE` and produced different SHA-256 digests for the same package sources.
-A later release-process guide ([`docs/RELEASE.md`](RELEASE.md)) will record the same distinction
-between consumer installation and release packaging.
+[`docs/RELEASE.md`](RELEASE.md) records this same distinction between consumer installation and
+release packaging.

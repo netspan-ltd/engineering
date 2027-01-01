@@ -2,22 +2,26 @@
 
 Classify changes by their effect on consumers of the public configuration surface.
 
-| Version change | Consumer impact                                                                                  |
-| -------------- | ------------------------------------------------------------------------------------------------ |
-| Major          | New or stricter diagnostics, removed rules, changed defaults, and removed or renamed exports.    |
-| Minor          | Additive, opt-in surface that leaves existing consumers' defaults and diagnostics intact.        |
-| Patch          | Documentation or internal changes that preserve the exported interfaces and effective behaviour. |
+| Version change | Consumer impact                                                                                   |
+| -------------- | ------------------------------------------------------------------------------------------------- |
+| Major          | New or stricter diagnostics, removed rules, changed defaults, or removed or renamed exports.      |
+| Minor          | New exported subpaths and other opt-in additions that preserve existing defaults and diagnostics. |
+| Patch          | Documentation or internal changes that preserve the exported interfaces and effective behaviour.  |
 
-Use the highest classification when a change has multiple effects. Review tightened peer
-ranges and other install-time changes for compatibility impact as well. For a breaking change,
-ship a migration note naming the affected packages and subpaths, the changed diagnostics or
-defaults, and the steps consumers can take to update their code, config or toolchain.
+Narrowing or adding a peer-dependency range or an engine range is a major change. Use the highest
+classification when a change has multiple effects. For a breaking change, ship a migration note
+naming the affected packages and subpaths, the changed diagnostics, defaults or requirements, and
+the steps consumers can take to update their code, config or toolchain.
 
-The [effective-config classifier](../scripts/semver-classify.mjs) compares the recorded compiler,
-lint and formatter settings. The contract test reports drift with the classification and
-requires review of the proposed change. Review exported interfaces, peer ranges and effects
-outside the config snapshots alongside that diff. Update a baseline manually after reviewing
-the change and its version impact. The gate never updates baselines automatically.
+[`scripts/api-surface.mjs`](../scripts/api-surface.mjs) records the public package manifest fields.
+[`scripts/semver-classify.mjs`](../scripts/semver-classify.mjs) classifies changes to that API
+surface and to the recorded compiler, lint and formatter settings. The contract tests report
+drift with its classification and require review of the proposed change.
+
+The [v0.1.0 behavioural baseline](../tests/contract/baseline/v0.1.0-baseline.json) references the
+effective-config snapshots for ESLint, Prettier and TypeScript and the Astro and Node diagnostics
+snapshots. It records the package API surface and the verified tuples. Update a baseline manually
+after reviewing the change and its version impact. The gate never updates baselines automatically.
 
 ## Exported subpaths
 
@@ -35,9 +39,10 @@ change. Adding, tightening or removing an Astro diagnostic, or changing an Astro
 default, is a major change. All three packages are private and unpublished. See the
 [Astro consumer example](astro.md) for the composition.
 
-## Tested tuple
+## Verified compatibility
 
-E03 uses one development tuple for its tests. The Astro profile's documented consumer workspace (the `sharp`-free profile and the `svgo@4.1.0>css-select` security override) is specified in [astro.md](astro.md).
+The development tests verified this tuple. The [Astro consumer example](astro.md) documents the
+`sharp`-free profile and the `svgo@4.1.0>css-select` security override.
 
 | OS    | Node    | TypeScript | ESLint  | Prettier | Package manager |
 | ----- | ------- | ---------- | ------- | -------- | --------------- |
@@ -47,10 +52,11 @@ Prettier 3.10.3 is the tested version. The declared peer range is `~3.10.3`. The
 declares `eslint@^10.17.0` and TypeScript `>=5.9.3 <6.1.0`. These ranges describe declared
 installation constraints.
 
-E04 exercised Astro 7.5.4, Tailwind 4.3.5 as an opt-in variant, and Node 26.15.1 in the
-Astro fixture. The full compatibility and external-tarball matrix is deferred to E05,
-including npm and pnpm, macOS and Windows, Node 24 and 22, and multiple Astro minors.
-See [compatibility targets](COMPATIBILITY.md).
+Under the owner's 2027-01-01 decision, the three Astro profiles retain the declared peer range
+`astro: ^7`. E04 verified Astro 7.5.4 on Node 26.15.1, with Tailwind 4.3.5 as an opt-in variant.
+E05 records Astro 7.5.4 as the only verified Astro version. Astro 7.5.5 and later 7.x releases
+remain unclaimed until separately and independently verified through an owner-approved matrix
+expansion. The broader [compatibility matrix](COMPATIBILITY.md) lists targets pending hosted runs.
 
 ## Private artifact provenance
 

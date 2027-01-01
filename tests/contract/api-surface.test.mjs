@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import base from '@netspan/eslint-config';
@@ -98,6 +98,43 @@ it('matches the recorded API surface of the three packed packages', () => {
     expect(engines.node).toBe(nodeRange);
   }
 }, 180_000);
+
+it('checks the v0.1.0 behavioural baseline without rewriting it', () => {
+  const file = new URL('./baseline/v0.1.0-baseline.json', import.meta.url);
+  const before = readFileSync(file);
+  const baseline = JSON.parse(before.toString('utf8'));
+
+  expect(baseline.snapshots).toStrictEqual([
+    'eslint-effective.snapshot.json',
+    'prettier-effective.snapshot.json',
+    'tsconfig-effective.snapshot.json',
+    'astro-diagnostics.snapshot.json',
+    'node-diagnostics.snapshot.json',
+  ]);
+  for (const snapshot of baseline.snapshots) {
+    const stats = statSync(new URL(snapshot, file), { throwIfNoEntry: false });
+    expect(stats?.isFile(), snapshot).toBe(true);
+  }
+
+  expect(baseline.apiSurface).toStrictEqual(recordedSurface);
+  expect(baseline.verifiedTuples).toStrictEqual({
+    development: {
+      os: 'Linux',
+      node: '26.15.1',
+      typescript: '6.0.3',
+      eslint: '10.17.0',
+      prettier: '3.10.3',
+      pnpm: '12.31.0',
+    },
+    astro: { version: '7.5.4', verifiedIn: 'E04' },
+  });
+  expect(baseline.compatibilityMatrix).toStrictEqual({
+    status: 'pending',
+    workflow: '.github/workflows/compatibility.yml',
+    targets: 'docs/COMPATIBILITY.md',
+  });
+  expect(readFileSync(file)).toEqual(before);
+});
 
 it('classifies a new export subpath as minor', () => {
   const candidate = structuredClone(recordedSurface);
