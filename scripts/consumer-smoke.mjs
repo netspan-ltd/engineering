@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import {
   copyFileSync,
   cpSync,
@@ -17,13 +16,22 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import {
-  checkNodeVersion,
-  checkNpmVersion,
-  checkPnpmVersion,
-  resolveNpmCli,
-} from './check-toolchain.mjs';
+import { checkNodeVersion, checkPnpmVersion } from './check-toolchain.mjs';
 import { controlledPnpm, packageFilenames, root, sha256 } from './lib/consumer-artifacts.mjs';
+import {
+  assertTypescriptFloorIntegrity,
+  installConsumerNpm,
+  npmEnvironment,
+  packNpmTarball,
+  verifyNpmTarball,
+} from './lib/consumer-npm.mjs';
+
+export {
+  assertTypescriptFloorIntegrity,
+  npmEnvironment,
+  provisionNpm,
+  verifyNpmTarball,
+} from './lib/consumer-npm.mjs';
 
 const lock = JSON.parse(readFileSync(join(root, 'toolchain.lock.json'), 'utf8'));
 const TOOL_PACKAGE = { eslint: 'eslint', prettier: 'prettier', tsc: 'typescript', astro: 'astro' };
@@ -98,62 +106,11 @@ export function verifyArtifactDigests(directory) {
   }
 }
 
-export function verifyNpmTarball(bytes, expected, version) {
-  const actual = `sha512-${createHash('sha512').update(bytes).digest('base64')}`;
-  if (actual !== expected) throw new Error(`npm tarball integrity mismatch for ${version}`);
-}
-
-function stageArtifact(temp, directory) {
-  const destination = join(temp, 'artifacts');
-  const filenames = packageFilenames();
-  const digests = expectedDigests();
-  // prepareConsumer calls this hook for each package and validates the staged archives afterward.
-  return (args, cwd) => {
-    assert.deepEqual(args, ['pack', '--pack-destination', destination]);
-    const { name } = JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8'));
-    assert.ok(Object.hasOwn(filenames, name), `Unknown consumer package ${name}`);
-    const filename = filenames[name];
-    copyFileSync(join(directory, filename), join(destination, filename));
-    verifyDigest(destination, filename, digests);
-  };
-}
-
-export function npmEnvironment(temp) {
-  const userConfig = join(temp, 'user.npmrc');
-  const globalConfig = join(temp, 'global.npmrc');
-  for (const config of [userConfig, globalConfig]) writeFileSync(config, '', { mode: 0o600 });
-  return {
-    PATH: process.env.PATH,
-    HOME: temp,
-    TMPDIR: temp,
-    NODE_DISABLE_COMPILE_CACHE: '1',
-    NPM_CONFIG_USERCONFIG: userConfig,
-    NPM_CONFIG_GLOBALCONFIG: globalConfig,
-  };
-}
-
-function npmRunner(npmCli) {
-  return (args, options) => execFileSync(process.execPath, [npmCli, ...args], options);
-}
-
 function pinConsumerTypescript(cwd, version) {
   const path = join(cwd, 'package.json');
   const manifest = JSON.parse(readFileSync(path, 'utf8'));
   manifest.devDependencies.typescript = version;
   writeFileSync(path, `${JSON.stringify(manifest, null, 2)}\n`);
-}
-
-export function assertTypescriptFloorIntegrity(resolved, version, pm = 'pnpm') {
-  const id = `typescript@${version}`;
-  const expected = lock.typescriptFloorIntegrity?.[version];
-  if (!expected) throw new Error(`no recorded floor integrity for ${id}`);
-  const actual =
-    pm === 'npm'
-      ? resolved?.packages?.['node_modules/typescript']?.integrity
-      : resolved?.packages?.[id]?.resolution?.integrity;
-  if (actual !== expected) {
-    throw new Error(`typescript floor integrity mismatch: expected ${expected}, got ${actual}`);
-  }
 }
 
 function assertInstalledTypescript(cwd, version) {
@@ -163,21 +120,6 @@ function assertInstalledTypescript(cwd, version) {
     throw new Error(`typescript floor pin not honored: expected ${version}, got ${actual}`);
   }
   console.log(`TypeScript floor pin active: installed typescript@${actual}`);
-}
-
-function packNpmTarball(download, spec) {
-  mkdirSync(download);
-  const config = join(download, 'noauth.npmrc');
-  writeFileSync(config, 'registry=https://registry.npmjs.org/\n', { mode: 0o600 });
-  const pack =
-    process.platform === 'win32'
-      ? npmRunner(resolveNpmCli())
-      : (args, options) => execFileSync('npm', args, options);
-  const filename = pack(
-    ['pack', spec, '--pack-destination', download, '--silent', '--ignore-scripts'],
-    { cwd: download, env: { ...process.env, NPM_CONFIG_USERCONFIG: config }, encoding: 'utf8' },
-  ).trim();
-  return join(download, filename);
 }
 
 export function resolveYamlPin(lock) {
@@ -203,25 +145,13 @@ export async function ensureYaml(
   const { version, integrity } = resolveYamlPin(toolchainLock);
   const download = join(temp, 'yaml-download');
   const spec = `yaml@${version}`;
-  const tarball = pack(download, spec);
+  const env = npmEnvironment(temp);
+  const tarball = pack(download, spec, env);
   verifyNpmTarball(readFileSync(tarball), integrity, spec);
-  execFileSync('tar', ['-xzf', basename(tarball)], { cwd: download });
+  execFileSync('tar', ['-xzf', basename(tarball)], { cwd: download, env });
   const modules = join(root, 'node_modules');
   mkdirSync(modules, { recursive: true });
   cpSync(join(download, 'package'), join(modules, 'yaml'), { recursive: true });
-}
-
-export function provisionNpm(temp, lock, { pack = packNpmTarball, createNpm = npmRunner } = {}) {
-  const bundledCli = resolveNpmCli();
-  const version = createNpm(bundledCli)(['--version'], { encoding: 'utf8' }).trim();
-  if (version === lock.npm) return bundledCli;
-
-  const download = join(temp, 'npm-download');
-  const tarball = pack(download, `npm@${lock.npm}`);
-  verifyNpmTarball(readFileSync(tarball), lock.npmTarballIntegrity[lock.npm], lock.npm);
-
-  execFileSync('tar', ['-xzf', basename(tarball)], { cwd: download });
-  return join(download, 'package', 'bin', 'npm-cli.js');
 }
 
 function resolveToolBin(cwd, tool) {
@@ -231,7 +161,7 @@ function resolveToolBin(cwd, tool) {
   return join(pkgDir, relativeBin);
 }
 
-function consumerCli(cwd, env) {
+export function consumerCli(cwd, env) {
   return (tool, ...args) => {
     const result = spawnSync(process.execPath, [resolveToolBin(cwd, tool), ...args], {
       cwd,
@@ -243,7 +173,7 @@ function consumerCli(cwd, env) {
   };
 }
 
-function runExample(cwd, env) {
+export function runExample(cwd, env) {
   const cli = consumerCli(cwd, env);
   for (const [tool, ...args] of [
     ['eslint', 'src/legacy.ts'],
@@ -264,7 +194,7 @@ function runExample(cwd, env) {
   );
 }
 
-function runAstroExample(cwd, env) {
+export function runAstroExample(cwd, env) {
   const cli = consumerCli(cwd, { ...env, ASTRO_TELEMETRY_DISABLED: '1' });
   for (const [tool, ...args] of [
     ['astro', 'sync'],
@@ -328,26 +258,23 @@ export async function verifyPnpmConsumer(
     installConsumer(pnpm, consumer, bytes, { offline });
   }
   if (typescriptVersion !== undefined) assertInstalledTypescript(cwd, typescriptVersion);
-  return env;
+  return {
+    ...env,
+    TMPDIR: temp,
+    TEMP: temp,
+    TMP: temp,
+    NODE_DISABLE_COMPILE_CACHE: '1',
+    npm_config_cache: join(temp, 'npm-cache'),
+  };
 }
 
-export function verifyNpmConsumer(
-  { temp, consumer, typescriptVersion },
-  { createNpm = (temp) => npmRunner(provisionNpm(temp, lock)) } = {},
-) {
-  const { cwd } = consumer;
-  const npm = createNpm(temp);
-  const env = npmEnvironment(temp);
-  checkNpmVersion(npm(['--version'], { cwd: temp, env, encoding: 'utf8' }).trim());
-  npm(['install', '--ignore-scripts', '--strict-peer-deps', '--no-audit', '--no-fund'], {
-    cwd,
-    env,
-    stdio: 'inherit',
+export function verifyNpmConsumer({ temp, consumer, typescriptVersion }, { createNpm } = {}) {
+  const { env } = installConsumerNpm(temp, consumer, {
+    createNpm,
+    typescriptVersion,
   });
   if (typescriptVersion !== undefined) {
-    const resolved = JSON.parse(readFileSync(join(cwd, 'package-lock.json'), 'utf8'));
-    assertTypescriptFloorIntegrity(resolved, typescriptVersion, 'npm');
-    assertInstalledTypescript(cwd, typescriptVersion);
+    assertInstalledTypescript(consumer.cwd, typescriptVersion);
   }
   return env;
 }
@@ -362,6 +289,8 @@ async function main(args) {
     (process.env.NETSPAN_CONSUMER_NODE || undefined) ??
     readFileSync(join(root, '.nvmrc'), 'utf8').trim();
   checkNodeVersion(process.version, expectedNode);
+  verifyArtifactDigests(directory);
+  const artifactDigests = expectedDigests();
   await withConsumerTemp(ensureYaml);
   const { prepareConsumer } = await import('./lib/consumer-install.mjs');
 
@@ -370,7 +299,10 @@ async function main(args) {
     await withConsumerTemp(async (temp) => {
       const astro = scenario === 'astro';
       const run = astro ? runAstroExample : runExample;
-      const consumer = prepareConsumer(temp, stageArtifact(temp, directory), scenario);
+      const consumer = prepareConsumer(temp, undefined, scenario, {
+        artifactsDir: directory,
+        artifactDigests,
+      });
       if (typescriptVersion !== undefined) pinConsumerTypescript(consumer.cwd, typescriptVersion);
       const options = { temp, consumer, scenario, typescriptVersion };
       const env = pm === 'pnpm' ? await verifyPnpmConsumer(options) : verifyNpmConsumer(options);

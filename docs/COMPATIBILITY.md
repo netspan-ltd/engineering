@@ -1,7 +1,24 @@
 # Compatibility
 
-The development toolchain pins are Node 26.15.1, npm 11.21.3 and pnpm 12.31.0. The intended
-published-package consumer tiers are Node 26 primary, Node 24 supported and Node 22 transitional.
+The intended published-package consumer tiers are Node 26 primary, Node 24 supported and Node 22
+transitional.
+
+## Runtime versions
+
+- **Development runtime.** The workspace builds and develops on Node 26.15.1, the exact `.nvmrc`
+  and workspace `engines.node` pin enforced by `engineStrict`. The package manager pins are npm
+  11.21.3 and pnpm 12.31.0.
+- **Consumer compatibility range.** The published packages declare `^22.23.4 || ^24.16.0 || ^26.3.0`
+  in `engines.node`. This contract admits only the listed majors from their respective floors.
+  Future majors are added only after explicit compatibility verification.
+- **Tested runtimes.** E03 exercises Node 26.15.1. E05 covers representative Node 24 and Node 22
+  versions in the [compatibility matrix](#compatibility-matrix). The pnpm engine-strict install
+  checks also validate the three declared floors (22.23.4, 24.16.0 and 26.3.0) through simulated
+  engine-contract checks. Each check runs on the development runtime (Node 26.15.1) and uses
+  `--config.node-version` to target one floor while installing the dependency-free tsconfig
+  package, confirming that pnpm enforces the declared contract.
+
+## Compatibility matrix
 
 | Leg  | Runner       | Node    | Package managers | Example | Repository suite        | TypeScript      |
 | ---- | ------------ | ------- | ---------------- | ------- | ----------------------- | --------------- |

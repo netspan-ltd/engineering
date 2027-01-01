@@ -214,6 +214,37 @@ pulling in `sharp`'s native `@img/*` and libvips packages.
 The verified profile also pins the `svgo@4.1.0>css-select` security override documented above,
 keeping the dev-tool closure on patched `domutils`.
 
+For the documented Astro 7.5.4 example with npm 11.21.3, plain `npm install` skips both
+pnpm controls because npm does not read `pnpm-workspace.yaml`. Without the `sharp` exclusion,
+npm installs `sharp` (for example, 0.35.6 at the time of writing) and its `@img/sharp*` binary
+packages, which bundle the LGPL-licensed libvips native library. The pnpm profile deliberately
+avoids this licence consideration. Without the `svgo@4.1.0>css-select: 7.0.0` override, npm
+keeps the older `domutils@3.2.2` via `css-select@6.0.0`. That version is affected by
+GHSA-42h4-gpjh-8xhf and GHSA-67qx-9g9r-35qr, both fixed in `domutils@4.1.0`. The vetted pnpm
+closure pins patched `domutils@4.1.2`. Plain `npm install` may also resolve other transitive
+dependencies to newer versions than those recorded in the vetted `pnpm-lock.yaml` closure.
+
+The profile's security and licence guarantees are verified only under pnpm with the documented
+`pnpm-workspace.yaml`. To get the same security and licence posture, npm consumers must add
+equivalent `overrides` to their own `package.json`, as shown below.
+
+```json
+{
+  "overrides": {
+    "astro": {
+      "sharp": "<0.0.0-0"
+    },
+    "svgo@4.1.0": {
+      "css-select": "7.0.0"
+    }
+  }
+}
+```
+
+The repository's closure-validated npm smoke test applies `overrides` solely to demonstrate
+that npm can reach the vetted closure. A default npm install still resolves dependencies as
+described above.
+
 Use plain `<img>` as the example does. This profile excludes built-in `sharp`-based image
 optimization through `astro:assets` or `<Image>`. If you require that optimization, you are
 outside the currently verified profile and must independently vet `sharp`'s dependency

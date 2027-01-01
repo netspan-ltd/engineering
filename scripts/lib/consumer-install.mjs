@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import { parse, stringify } from 'yaml';
 
-import { packConsumerArtifacts, root } from './consumer-artifacts.mjs';
+import {
+  packConsumerArtifacts,
+  readConsumerArtifacts,
+  root,
+  sha256,
+} from './consumer-artifacts.mjs';
 import {
   approvedConsumerLock,
   baseId,
@@ -53,17 +58,41 @@ const astroTools = [
   'prettier-plugin-astro',
 ];
 
-function exampleSection(example, examplePath, file, language) {
+export function exampleSection(example, examplePath, file, language) {
   const opening = `### \`${file}\`\n\n\`\`\`${language}\n`;
   const [body, after] = example.split(opening)[1]?.split('\n```') ?? [];
   assert.ok(body && after !== undefined, `Missing runnable ${examplePath} example for ${file}`);
   return body;
 }
 
-export function prepareConsumer(temp, pnpm, scenario = 'node') {
+function copyConsumerArtifacts(source, destination, artifactDigests) {
+  const sourceDigests = new Map();
+  mkdirSync(destination);
+  for (const { filename, path, bytes } of readConsumerArtifacts(source)) {
+    const expected = artifactDigests === undefined ? sha256(bytes) : artifactDigests[filename];
+    sourceDigests.set(filename, expected);
+    copyFileSync(path, join(destination, filename));
+  }
+  const artifacts = readConsumerArtifacts(destination);
+  for (const { filename, bytes } of artifacts) {
+    assert.equal(sha256(bytes), sourceDigests.get(filename), `digest mismatch for ${filename}`);
+  }
+  return artifacts;
+}
+
+export function prepareConsumer(
+  temp,
+  pnpm,
+  scenario = 'node',
+  { artifactsDir, artifactDigests } = {},
+) {
   assert.ok(scenario === 'node' || scenario === 'astro', `Unknown consumer scenario ${scenario}`);
   const astro = scenario === 'astro';
-  const artifacts = packConsumerArtifacts(join(temp, 'artifacts'), pnpm);
+  const destination = join(temp, 'artifacts');
+  const artifacts =
+    artifactsDir === undefined
+      ? packConsumerArtifacts(destination, pnpm)
+      : copyConsumerArtifacts(artifactsDir, destination, artifactDigests);
   const approved = approvedConsumerLock();
   const peers = Object.fromEntries(
     artifacts.flatMap(({ manifest }) => requiredPeerEntries(manifest)),
