@@ -1,0 +1,32 @@
+{
+  "$comment": "Initial E05 representative Node and TypeScript lint diagnostics baseline (rule ids per invalid fixture; messages/versions omitted). Manual reviewed rebaseline (no auto-rebaseline).",
+  "snapshot": {
+    "js/invalid/bad-core.js": [
+      "eqeqeq"
+    ],
+    "ts/invalid/deprecated-api.ts": [
+      "@typescript-eslint/no-deprecated"
+    ],
+    "ts/invalid/floating-promise.ts": [
+      "@typescript-eslint/no-floating-promises"
+    ],
+    "ts/invalid/misused-promise.ts": [
+      "@typescript-eslint/no-misused-promises"
+    ],
+    "ts/invalid/module-boundary.ts": [
+      "@typescript-eslint/explicit-module-boundary-types"
+    ],
+    "ts/invalid/no-explicit-any.ts": [
+      "@typescript-eslint/no-explicit-any"
+    ],
+    "ts/invalid/non-null-assertion.ts": [
+      "@typescript-eslint/no-non-null-assertion"
+    ],
+    "ts/invalid/switch-exhaustiveness.ts": [
+      "@typescript-eslint/switch-exhaustiveness-check"
+    ],
+    "ts/invalid/unsafe-assignment.ts": [
+      "@typescript-eslint/no-unsafe-assignment"
+    ]
+  }
+}

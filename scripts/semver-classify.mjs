@@ -3,7 +3,13 @@ import { isDeepStrictEqual } from 'node:util';
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 function isAdditive(path, after) {
-  const [tool, section, , field] = path;
+  const [tool, section, subsection, field] = path;
+  // API paths use apiSurface / package name / manifest field / entry.
+  if (tool === 'apiSurface') {
+    return (
+      path.length === 4 && subsection === 'exports' && (field === '.' || field.startsWith('./'))
+    );
+  }
   // A new opt-in profile or explicitly disabled rule adds surface without a new diagnostic.
   if (tool === 'eslint') {
     const newProfile = (section === 'scopes' || section === 'probes') && path.length === 3;
